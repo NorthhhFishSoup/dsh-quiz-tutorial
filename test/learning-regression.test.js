@@ -84,7 +84,7 @@ test('Teacher preserves Quiz endpoints and tools and exposes no learning history
       '/dsh-teacher/courses/create',
     ])
     assert.deepEqual(stub.tools.map((tool) => tool.name), ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'])
-    assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz'])
+    assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz', 'dsh-teacher'])
     assert.equal(routePaths.some((path) => /history|analytics|learning/i.test(path)), false)
   } finally {
     dirs.cleanup()

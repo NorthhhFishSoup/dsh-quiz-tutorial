@@ -10,10 +10,12 @@
 
     function QuizPage(props) {
       const { t, onBack, course, initialTarget } = props
-      const scope = useMemo(() => course ? new Set(course.deckIds) : null, [course])
       const pendingTarget = useRef(initialTarget)
       const [initial] = useState(readStored)
       const [snapshot, setSnapshot] = useState({ status: 'loading', decks: [], errors: [] })
+      const scope = useMemo(() => course
+        ? new Set(snapshot.decks.filter(deck => course.deckIds.includes(deck.id)).map(deck => deck.id))
+        : null, [course, snapshot.decks])
       const [deckId, setDeckId] = useState(() => (typeof initial?.deckId === 'string' ? initial.deckId : null))
       const [qi, setQi] = useState(() => (Number.isInteger(initial?.qi) && initial.qi >= 0 ? initial.qi : 0))
       const [answers, setAnswers] = useState(() => (initial?.answers && typeof initial.answers === 'object' ? initial.answers : {}))
@@ -77,7 +79,18 @@
         const announce = options.announce === true
         setRefreshing(true)
         try {
-          const data = await fetchDecks(signal)
+          const target = pendingTarget.current
+          const data = course
+            ? quizCourseSnapshot(await teacherRequest('overview', undefined, signal), course, target)
+            : await fetchDecks(signal)
+          if (!data) throw new Error(t('tutorial.stale'))
+          if (target && props.verificationTopic) {
+            const current = tutorialContext(data.decks, course, props.verificationTopic,
+              readHistory(), readStored(), Date.now()).target
+            if (current?.deckId !== target.deckId || current.questionId !== target.questionId) {
+              throw new Error(t('tutorial.stale'))
+            }
+          }
           const ordered = [...data.decks].sort((left, right) => String(left.id).localeCompare(String(right.id)))
           const report = refreshSummary(decksRef.current, ordered)
           decksRef.current = ordered
@@ -88,14 +101,14 @@
         } catch (error) {
           if (error && error.name === 'AbortError') return
           const message = error instanceof Error ? error.message : String(error)
-          setSnapshot((previous) => (previous.decks.length > 0
+          setSnapshot((previous) => (!course && previous.decks.length > 0
             ? { ...previous, errors: [message] }
             : { status: 'error', decks: [], errors: [message], message }))
           if (announce) setActionError(`${t('refresh.failed')}: ${message}`)
         } finally {
           setRefreshing(false)
         }
-      }, [t])
+      }, [t, course, props.verificationTopic])
 
       useEffect(() => {
         const controller = new AbortController()
@@ -178,13 +191,13 @@
       // Drop collapse entries for folders that disappeared.  Guard the loading
       // state: the initial empty deck list must not erase saved preferences.
       useEffect(() => {
-        if (snapshot.status !== 'ready' || decks.length === 0) return
+        if (scope || snapshot.status !== 'ready' || decks.length === 0) return
         const keys = new Set(groupDecks(snapshot.decks).map((group) => group.key))
         setCollapsedFolders((previous) => {
           const next = previous.filter((key) => keys.has(key))
           return next.length === previous.length ? previous : next
         })
-      }, [decks, snapshot.status, snapshot.decks])
+      }, [decks, snapshot.status, snapshot.decks, scope])
 
       const folderGroups = useMemo(() => groupDecks(decks).map((group) => {
         let done = 0

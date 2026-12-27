@@ -19,7 +19,7 @@ test('registry validates before reserving names and isolates conflicts', () => {
       ({ ...notes, [field]: quiz[field], ...(field === 'id' ? { labelKey: quiz.labelKey } : {}) }))]
   const errors = []
   const result = validateRegistry([quiz, ...bad, ...registry.slice(1)], msg => errors.push(msg))
-  assert.deepEqual(result.map(x => x.id), ['quiz', 'notes', 'lab'])
+  assert.deepEqual(result.map(x => x.id), ['quiz', 'notes', 'lab', 'tutorial'])
   assert.equal(errors.length, bad.length)
   assert.ok(errors.some(e => e.includes('notes conflicts with quiz on route:')))
   assert.ok(result.every(x => Object.isFrozen(x) && Object.isFrozen(x.tools)))
@@ -53,7 +53,7 @@ test('every registered contribution has a matching effect disposer', () => {
   const dirs = tempDirs()
   try {
     apply({ inject(_names, callback) { callback(services) } }, { dataRoot: dirs.userDir })
-    assert.equal(active.size, 10)
+    assert.equal(active.size, 11)
     assert.equal(cleanup.length, active.size)
     for (const dispose of cleanup.reverse()) dispose()
     assert.equal(active.size, 0)

@@ -327,8 +327,13 @@ test('apply() wires both routes, three tools and the skill through the fence', a
     assert.deepEqual(stub.routes.map((route) => route.path), ['/dsh-quiz/decks', '/dsh-quiz/decks/delete', '/dsh-quiz/mermaid.min.js',
       '/dsh-teacher/notes/citation', '/dsh-teacher/courses', '/dsh-teacher/courses/create'])
     assert.deepEqual(stub.tools.map((tool) => tool.name), ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'])
-    assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz'])
+    assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz', 'dsh-teacher'])
     assert.match(stub.skills[0].content, /出题/)
+    const teacher = stub.skills[1]
+    assert.equal(teacher.invocation.userInvocable, true)
+    for (const key of ['sessionId', 'revision', 'inconclusive', 'knowledgeIds', 'dsh-quiz']) {
+      assert.ok(teacher.content.includes(key))
+    }
 
     const list = await stub.tools[0].execute()
     assert.equal(list.ok, true)

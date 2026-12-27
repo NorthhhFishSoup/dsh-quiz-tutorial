@@ -868,3 +868,9 @@ progress reset cannot erase history.
   it, and `now` in tests/exports should be passed explicitly for deterministic
   output. `buildLearningSummary` remains the v1.2 summary; targeted generation
   requests are a separate local builder.
+
+## Tutorial activity (v2.1)
+
+[Interactive tutorials](tutorial.md) use a separate bounded store. Events use schemaVersion 1, source `tutorial` and types `tutorial.session_started`, `tutorial.step`, `tutorial.response_recorded`, `tutorial.assessment_reviewed`, `tutorial.session_completed` and `tutorial.session_cancelled`. A recorded response means the learner submitted text. No answer text, grade or skill observation can be reconstructed from it. The stored review contains only the learner's decision and uncertainty, missing-step and possible-misconception flags. Exposure is sticky within a session. Refresh, resume and feedback never synthesize attempts.
+
+Web Locks serialize UI writes to Quiz history and progress. The normal count and byte retention bounds still apply. When Tutorial data occupies the same browser origin, a quota error fails the new Quiz write without the old quota-driven pruning retry. Legacy versions lack that safeguard. Export needed records before downgrading.

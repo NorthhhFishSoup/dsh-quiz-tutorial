@@ -1337,6 +1337,16 @@ function appendAttempt(attempt, options = {}) {
   return historyAppendEvent(event, options)
 }
 
+// The browser quota is shared across modules. Never evict Quiz data on a
+// quota retry if Tutorial occupies storage or its presence cannot be checked.
+function historyCanRetryQuota(storage) {
+  try {
+    return !storage.getItem(TUTORIAL_STORAGE_KEY)
+  } catch {
+    return false
+  }
+}
+
 function historyAppendEvent(newEvent, options) {
   const feedbackWrite = newEvent.type === QUIZ_QUALITY_TYPE
   const opts = historyObject(options) || {}
@@ -1423,6 +1433,9 @@ function historyAppendEvent(newEvent, options) {
     // attempt-only quota policy. Never discard an attempt to write feedback.
     let remaining = fitted.events
     if (historyIsQuotaError(error)) {
+      if (!historyCanRetryQuota(storage)) {
+        return { ok: false, code: 'quota', error: historyErrorText(error, 'quota') }
+      }
       remaining = fitted.events.filter(event => event === protectedEvent || !qualityFeedbackFromEvent(event))
       if (remaining.length < fitted.events.length) {
         try {
@@ -1434,7 +1447,8 @@ function historyAppendEvent(newEvent, options) {
         }
       }
     }
-    const retry = !feedbackWrite && historyIsQuotaError(error) ? historyQuotaRetryEvents(remaining) : null
+    const retry = !feedbackWrite && historyIsQuotaError(error) && historyCanRetryQuota(storage)
+      ? historyQuotaRetryEvents(remaining) : null
     if (retry !== null) {
       try {
         storage.setItem(HISTORY_KEY, serializeLearningStore(retry.events))

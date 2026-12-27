@@ -1,6 +1,6 @@
 # DSH Teacher, Learning Core and Quiz
 
-The integrated v2.0.0 workspace is an unreleased development milestone.
+The integrated v2.0 workspace and v2.1 tutorial are unreleased development milestones.
 The package version remains `1.3.0`. The [Teacher workspace](teacher.md) keeps the package, plugin,
 panel slot ID, Quiz data directory and all existing storage keys. The selected
 course preference is stored separately in `dsh-teacher:activeCourse`.
@@ -9,7 +9,7 @@ course preference is stored separately in `dsh-teacher:activeCourse`.
 
 **Implemented now**
 
-- One course workspace with Quiz, cited notes and a page replacement lab.
+- One course workspace with Quiz, cited notes, a page replacement lab and an [interactive tutorial](tutorial.md).
   The static descriptor registry drives both Host activation and client assembly.
   Next-step suggestions run in the browser from the selected course's evidence.
 - [Knowledge map](knowledge-graph.md) over explicit cross-deck prerequisite edges.
@@ -351,7 +351,7 @@ source/type validator and quiz code must not parse its payload.
 5. **v1.7.0 (implemented, unreleased)** — explicit knowledge relations and
    cross-deck prerequisites can guide independent practice.
 6. **v2.0.0 (implemented, unreleased)** — the Teacher shell composes Quiz,
-   Notes and Lab. Only Quiz produces learning events. Reading a citation or
+   Notes and Lab. In that milestone only Quiz produced learning events. Reading a citation or
    completing the lab never changes a grade or a knowledge estimate.
 
 Quiz may depend on Learning Core, never the reverse. Future event producers
@@ -365,3 +365,35 @@ tests, analytics tests, Host variant validation tests, UI/page integration
 tests, docs checks, the bilingual locale-key parity check and the
 generated-bundle freshness check. `client.js` is always regenerated from
 `client/src`; it is never hand-edited.
+
+## v2.1 tutorial boundary and roadmap review
+
+The [roadmap](https://github.com/xiaobin118/dsh-quiz-tutorial/issues/13) proposes one conceptual learning core. The implementation shares validation conventions and keeps independent event stores. A common write queue that prunes every module together would let tutorial activity displace grades. A direct model channel would also require a Host API and access to browser state that the plugin does not have.
+
+```mermaid
+flowchart LR
+  subgraph Host
+    C[Course catalogue and assignments]
+    N[Authorized material reader]
+    D[DSH Teacher skill]
+  end
+  subgraph Browser
+    C --> W[Course workspace]
+    W --> T[Tutorial session]
+    N -->|validated locator| T
+    T -->|approved activity| A[Bounded tutorial store]
+    T -->|fresh target| Q[Quiz UI]
+    Q -->|submission| H[Quiz events]
+    H --> S[Quiz evidence and schedule]
+    S -->|scoped summary| T
+    S -->|suggestions| W
+  end
+  T -->|learner copies preview| D
+  D -->|learner pastes JSON| V[Strict candidate validation]
+  V -->|learner reviews| T
+```
+
+- The registry activates the skill and includes the panel. Tutorial uses the existing authenticated routes. The Host cannot read browser history. A locator carries no new permission.
+- The pure reducer owns transitions. The store replays the full known event chain before replacing one browser value. The request adapter emits allowlisted fields. Model text remains a proposal until the learner acts.
+- Course Quiz loads assignment and content from one catalogue response. Tutorial verification checks the selected question version and replays the full course before testing freshness. No automatic mastery updates are made by Tutorial.
+- Stage 2 can add a read-only projection over both sources with distinct event identities, deletion semantics and provenance. Policy consumes a point-in-time snapshot. Its decision must not become evidence for that same decision. See the [engineering plan](superpowers/plans/2026-12-27-teacher.md).

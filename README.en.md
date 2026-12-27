@@ -12,6 +12,8 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
 
 ## DSH Teacher workspace (development branch, unreleased)
 
+Open [Tutorial](docs/tutorial.md) in a course to explore one goal, request hints, review feedback and try a fresh Quiz item. Manually copy a preview to `/skill dsh-teacher`. Session storage is opt-in.
+
 Open **DSH Teacher** to organize existing decks into courses, follow local
 practice suggestions, read cited material and compare FIFO and LRU page
 replacement. **All decks** opens the original Quiz experience. The published

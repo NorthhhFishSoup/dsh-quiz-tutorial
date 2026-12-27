@@ -123,6 +123,8 @@ test('course navigation preserves legacy answers and history, scopes suggestions
     quiz.props.onBack()
     await settle()
     assert.equal(calls.length, 2)
+    click('teacher.tutorial')
+    assert.equal(component(page(), 'TutorialPage').props.course.id, 'os')
     click('teacher.lab')
     assert.ok(component(page(), 'LabPage'))
     click('teacher.notes')

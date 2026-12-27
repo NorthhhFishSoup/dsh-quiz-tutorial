@@ -1,4 +1,5 @@
 // Shared by the Host and the static bundle builder. No dynamic client imports.
+import { activateTutorial } from './tutorial/host.js'
 import { activateQuiz } from './quiz/host.js'
 
 function activateNotes({ registerRoute, meta, citation }) {
@@ -21,6 +22,11 @@ export const registry = [
   {
     id: 'lab', labelKey: 'teacher.lab', panel: 'LabPage', requiresCourse: false,
     routePrefix: null, tools: [], skills: [], files: ['teacher-lab.js'],
+  },
+  {
+    activate: activateTutorial,
+    id: 'tutorial', labelKey: 'teacher.tutorial', panel: 'TutorialPage', requiresCourse: true,
+    routePrefix: null, tools: [], skills: ['dsh-teacher'], files: ['tutorial-page.js'],
   },
 ]
 

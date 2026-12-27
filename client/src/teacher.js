@@ -1,5 +1,5 @@
 /** The shell sends only catalogue operations and explicit citation lookups. */
-async function teacherRequest(action, input) {
+async function teacherRequest(action, input, signal) {
   const paths = {
     overview: '/dsh-teacher/courses',
     create: '/dsh-teacher/courses/create',
@@ -7,7 +7,7 @@ async function teacherRequest(action, input) {
   }
   if (!Object.hasOwn(paths, action)) throw new Error('Unknown action')
   const response = await fetch(APP_BASE + paths[action], {
-    credentials: 'same-origin', cache: 'no-store',
+    credentials: 'same-origin', cache: 'no-store', ...(signal ? { signal } : {}),
     ...(action === 'overview' ? {} : {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify(input),
@@ -64,4 +64,20 @@ function planTeacherAction(decks, course, retained, progress, now) {
 
 function teacherPlan(decks, course) {
   return planTeacherAction(decks, course, readHistory(), readStored(), Date.now())
+}
+
+// Resolve both assignment and content from a single Host response. Intersect
+// with the opened scope: new assignments become visible on course refresh.
+function quizCourseSnapshot(data, course, target) {
+  const current = data.courses.find(item => item.id === course.id)
+  if (!current) return null
+  const allowed = new Set(current.deckIds)
+  const ids = new Set(course.deckIds.filter(id => allowed.has(id)))
+  const decks = data.decks.filter(deck => ids.has(deck.id)
+    && (deck.courseId === undefined || deck.courseId === course.id))
+  if (target) {
+    const question = decks.find(deck => deck.id === target.deckId)?.questions.find(q => q.id === target.questionId)
+    if (!question || (target.version && questionVersion(question) !== target.version)) return null
+  }
+  return { decks, errors: data.errors }
 }

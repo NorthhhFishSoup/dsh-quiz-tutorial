@@ -1,0 +1,298 @@
+// Only the user can move a session forward. Loading, previewing a
+    // proposal and returning from Quiz are all read-only operations.
+    function TutorialPage({ t, course, decks }) {
+      const tr = (key, args) => t('tutorial.' + key, args)
+      const [session, setSession] = useState(null)
+      const [saved, setSaved] = useState(false)
+      const [busy, setBusy] = useState(false)
+      const [problem, setProblem] = useState(null)
+      const [warning, setWarning] = useState(null)
+      const [answer, setAnswer] = useState('')
+      const [include, setInclude] = useState(false)
+      const [proposal, setProposal] = useState('')
+      const [edited, setEdited] = useState(null)
+      const [preview, setPreview] = useState('')
+      const [notice, setNotice] = useState(null)
+      const [quiz, setQuiz] = useState(null)
+      const [materialId, setMaterial] = useState('')
+      const [context, setContext] = useState(null)
+      const pending = useRef(false)
+      const alive = useRef(false)
+      const skills = useMemo(() => [...new Set(decks.flatMap(d => d.questions.flatMap(q => q.knowledgeIds || [])))]
+        .filter(id => tutorialIds([id], 1)).sort().slice(0, 200), [decks])
+
+      function inspect(s) {
+        return tutorialContext(decks, course, s.prerequisiteId || s.topicKnowledgeIds[0],
+          readHistory(), readStored(), Date.now())
+      }
+      function display(s, persisted, keepAnswer = false) {
+        setSession(s)
+        setSaved(persisted)
+        setContext(s ? inspect(s) : null)
+        if (!keepAnswer) setAnswer('')
+        setInclude(false)
+        setProposal('')
+        setEdited(null)
+        setPreview('')
+        setNotice(null)
+      }
+      async function run(work) {
+        if (pending.current) return
+        pending.current = true
+        setBusy(true)
+        setProblem(null)
+        setNotice(null)
+        try {
+          await work()
+        } catch {
+          setProblem('unavailable')
+        } finally {
+          pending.current = false
+          if (alive.current) setBusy(false)
+        }
+      }
+      async function authorized(s, persisted = saved) {
+        const ref = s.materialRefs[0]
+        if (ref && !await tutorialCitation(course, ref)) {
+          setPreview('')
+          setProblem('source')
+          return false
+        }
+        if (persisted && !tutorialStillCurrent(s)) {
+          setPreview('')
+          setProblem('conflict')
+          return false
+        }
+        return alive.current
+      }
+      function load() {
+        return run(async () => {
+          const store = readTutorialStore()
+          const found = store.ok && store.sessions.find(s => s.courseId === course.id)
+          display(found || null, Boolean(found))
+          setWarning(store.ok ? null : store.error)
+          if (found) await authorized(found, true)
+        })
+      }
+      useEffect(() => {
+        alive.current = true
+        load()
+        return () => { alive.current = false }
+      }, [course.id])
+
+      async function accept(result, persist, keepAnswer) {
+        if (!result.ok) return setProblem(result.error === 'stale' ? 'stale' : 'invalid')
+        if (persist) {
+          const commit = await commitTutorialSession(session, result)
+          if (!commit.ok) return setProblem(commit.error)
+          setWarning(commit.degraded ? 'degraded' : null)
+        }
+        display(result.session, persist, keepAnswer)
+      }
+      function start(event) {
+        event.preventDefault()
+        const fields = new FormData(event.currentTarget)
+        const topic = fields.get('topic').trim()
+        run(async () => {
+          const materialRefs = []
+          if (materialId) {
+            const ref = await tutorialCitation(course, { materialId,
+              startLine: Number(fields.get('startLine')), endLine: Number(fields.get('endLine')) })
+            if (!ref) return setProblem('source')
+            materialRefs.push(ref)
+          }
+          if (!alive.current) return
+          const now = Date.now()
+          const sessionId = 'tut-' + createAttemptId(now).toLowerCase().replace(/[^a-z0-9-]/g, '-').slice(0, 76)
+          await accept(startTutorial({ sessionId, courseId: course.id, goal: fields.get('goal').trim(),
+            topicKnowledgeIds: topic ? [topic] : [], materialRefs }, now), fields.has('save'))
+        })
+      }
+      function step(type, fields = {}) {
+        return run(async () => {
+          if (type === 'respond' && !answer.trim()) return setProblem('invalid')
+          if (!['pause', 'finish', 'cancel'].includes(type) && !await authorized(session)) return
+          await accept(advanceTutorial(session, { type, revision: session.revision, ...fields }, Date.now()),
+            saved, type === 'respond')
+        })
+      }
+      function remove() {
+        if (!window.confirm(tr(saved ? 'erase' : 'leave'))) return
+        run(async () => {
+          if (saved) {
+            const result = await deleteTutorialSession(session)
+            if (!result.ok) return setProblem(result.error)
+          }
+          display(null, false)
+          setMaterial('')
+        })
+      }
+      function download() {
+        const store = readTutorialStore()
+        const current = store.ok && store.sessions.find(s => s.sessionId === session.sessionId)
+        if (!current || current.revision !== session.revision) return setProblem('conflict')
+        const events = store.events.filter(e => tutorialKnownEvent(e) && e.payload.sessionId === session.sessionId)
+        const data = JSON.stringify({ schemaVersion: 1, sessions: [current], events })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+        a.download = 'tutorial-' + course.id + '.json'
+        a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+      }
+      function prepare(copy) {
+        run(async () => {
+          const latest = quizCourseSnapshot(await teacherRequest('overview'), course)
+          if (!latest) {
+            setPreview('')
+            return setProblem('stale')
+          }
+          if (!await authorized(session)) return
+          const fresh = tutorialContext(latest.decks, course, session.prerequisiteId || session.topicKnowledgeIds[0],
+            readHistory(), readStored(), Date.now())
+          setContext(fresh)
+          const text = tutorialRequest(session, fresh, include ? answer : '', tr('language') === 'en')
+          if (!text) return setProblem('invalid')
+          setPreview(text)
+          if (copy && text === preview) {
+            try {
+              await navigator.clipboard.writeText(text)
+              setNotice('copied')
+            } catch {
+              setNotice('manual')
+            }
+          }
+        })
+      }
+      function openQuiz() {
+        run(async () => {
+          if (!await authorized(session)) return
+          const fresh = inspect(session)
+          setContext(fresh)
+          const item = decks.find(d => d.id === fresh.target?.deckId)?.questions.find(q => q.id === fresh.target.questionId)
+          if (item) setQuiz({ ...fresh.target, version: questionVersion(item) })
+        })
+      }
+      function button(id, onClick = () => step(id), primary = false, disabled = false, label = tr(id)) {
+        return h('button', { type: 'button', key: id, 'data-action': id, onClick, disabled: busy || disabled,
+          className: primary ? 'dsht-primary' : '' }, label)
+      }
+      const actions = (...children) => h('div', { className: 'dsht-actions' }, ...children)
+      const card = (...children) => h('section', { className: 'tut-card' }, ...children)
+      const label = (name, input) => h('label', { key: name }, name, input)
+      const check = (name, title, props) => h('label', null, h('input', { type: 'checkbox', name, ...props, disabled: busy || props.disabled }), tr(title))
+      function form() {
+        const materials = course.materials || []
+        return h('form', { onSubmit: start, className: 'tut-card' },
+          h('h1', null, tr('goal')),
+          h('input', { name: 'goal', disabled: busy, 'aria-label': tr('goal'), required: true, maxLength: 240,
+            placeholder: tr('placeholder') }),
+          label(tr('topic'), h('input', { name: 'topic', disabled: busy, list: 'tut-skills', maxLength: 80 })),
+          h('datalist', { id: 'tut-skills' }, skills.map(id => h('option', { key: id, value: id }))),
+          materials.length ? label(t('source.material'), h('select', { name: 'materialId', disabled: busy, value: materialId,
+            onChange: e => setMaterial(e.target.value) }, h('option', { value: '' }, tr('none')),
+          materials.map(m => h('option', { key: m.id, value: m.id }, m.label || m.id)))) : null,
+          materialId ? actions(...['start', 'end'].map(key => label(t('source.' + key),
+            h('input', { name: key + 'Line', disabled: busy, type: 'number', min: 1, defaultValue: 1, required: true })))) : null,
+          check('save', 'save', { disabled: Boolean(warning && warning !== 'degraded') }),
+          h('small', null, tr('privacy')),
+          actions(h('button', { type: 'submit', disabled: busy, 'data-action': 'start',
+            className: 'dsht-primary' }, tr('start'))))
+      }
+      function feedback() {
+        const parsed = parseTutorialProposal(proposal, session)
+        const draft = edited || parsed
+        const change = (key, value) => setEdited({ ...draft, [key]: value })
+        const decision = edited ? 'correct' : 'confirm'
+        return h('div', { className: 'tut-stack' },
+          label(tr('proposal'), h('textarea', { name: 'proposal', disabled: busy, maxLength: 8192, value: proposal,
+            onChange: e => { setProposal(e.target.value); setEdited(null) } })),
+          proposal && !parsed ? h('p', { role: 'alert' }, tr('invalidProposal')) : null,
+          draft ? h('div', { className: 'tut-stack' },
+            ...['claim', 'observed', 'missing', 'misconception', 'explanation'].map(key =>
+              label(tr(key), h('input', { name: key, disabled: busy, maxLength: 240, value: draft[key],
+                onChange: e => change(key, e.target.value) }))),
+            check('inconclusive', 'inconclusive', { checked: draft.inconclusive,
+              onChange: e => change('inconclusive', e.target.checked) }),
+            h('small', null, draft.knowledgeIds.join(' · '), ' ', tr('record'))) : null,
+          actions(draft ? button(decision, () => step('review', { decision, rubric: draft }),
+            true, !validateTutorialRubric(draft, session)) : null,
+          button('reject', () => step('review', { decision: 'reject' }))))
+      }
+
+      function request() {
+        return h('div', { className: 'tut-stack' },
+          h('small', null, tr('bridge')),
+          session.currentStep === 'respond' && answer ? check('include', 'include', {
+            checked: include, onChange: e => { setInclude(e.target.checked); setPreview(''); setNotice(null) },
+          }) : null,
+          preview ? h('textarea', { readOnly: true, 'aria-label': tr('send'), value: preview, rows: 6,
+            onFocus: e => e.target.select() }) : null,
+          actions(preview ? button('copy', () => prepare(true)) : button('send', () => prepare(false)),
+            notice ? h('span', { role: 'status' }, tr(notice)) : null))
+      }
+      function lesson() {
+        const legal = tutorialActions(session)
+        const next = tutorialNext(session)
+        const active = session.status === 'active'
+        const current = session.currentStep
+        const ref = session.materialRefs[0]
+        const ids = context.prerequisites.filter(id => id !== session.prerequisiteId)
+        const alternatives = ['ask', 'explain', 'example', 'counterexample', 'hint', 'selfExplain', 'verify', 'skip', 'summarize']
+          .filter(id => legal.includes(id) && (id !== current || id === 'hint'))
+        const summary = h('div', { className: 'tut-stack' },
+          h('h2', null, tr('summary')),
+          h('small', null, tr('steps', { n: session.revision }), ' · ', tr(saved ? 'saved' : 'temporary')),
+          h('p', null, tr('evidence', { count: context.evidence.attempts, due: context.evidence.due })),
+          session.review ? h('p', null, tr('reviewed'), ' · ', tr(session.review.decision)) : null,
+          session.exposed ? h('small', null, tr('exposed')) : null,
+          h('small', null, tr('limit')),
+          h('details', null, h('summary', null, tr('recent')),
+            h('p', null, session.checkpoints.map(key => tr(key)).join(' → '))))
+        return h('div', { className: 'tut-layout', 'data-revision': session.revision, 'data-session-id': session.sessionId },
+          h('div', { className: 'tut-stack' },
+            card(h('small', { className: 'tut-tag' }, [tr(session.status), session.prerequisiteId || session.topicKnowledgeIds[0]]
+              .filter(Boolean).join(' · ')),
+            h('h1', null, session.goal),
+            ref ? h('small', null, ref.materialId + ' · L' + ref.startLine + '–' + ref.endLine + ' · ' + ref.sha256.slice(0, 12)) : null,
+            active ? h('div', { className: 'tut-stack' },
+              h('h2', null, tr(current), current === 'hint' ? ' ' + session.hintLevel + '/3' : ''),
+              h('p', { className: 'tut-prompt' }, tutorialLesson(session, tr('language') === 'en')),
+              current === 'verify' ? (context.target
+                ? actions(button('quiz', openQuiz, true), h('small', null, tr('independent')))
+                : h('small', null, tr('noQuiz'))) : null,
+              legal.includes('respond') ? label(tr('answer'), h('textarea', { name: 'answer', disabled: busy, value: answer,
+                maxLength: 2000, onChange: event => setAnswer(event.target.value) })) : null,
+              current === 'respond' ? request() : null,
+              current === 'respond' ? feedback() : null,
+              next ? h('small', null, tr('next') + ' · ' + tr(next)) : null,
+              actions(legal.includes('respond') ? button('respond', undefined, true, !answer.trim()) : null,
+                ...alternatives.map(id => button(id, undefined, next === id))),
+              context.issue ? h('small', null, tr(context.issue === 'missing' ? 'missingGraph' : context.issue)) : null,
+              legal.includes('prerequisite') && ids.length ? actions(...ids.map(id =>
+                button('prerequisite-' + id, () => step('prerequisite', { knowledgeId: id }),
+                  false, false, tr('prerequisite') + ' · ' + id))) : null,
+              current !== 'respond' ? request() : null) : null,
+            actions(...['pause', 'resume', 'finish', 'cancel'].filter(id => legal.includes(id))
+              .map(id => button(id, undefined, next === id))))),
+          h('aside', { className: 'tut-stack' },
+            card(h('h2', null, tr('plan')), h('ol', null, session.plannedObjectives.map(id =>
+              h('li', { key: id, className: id === current ? 'tut-tag' : '',
+                'aria-current': id === current ? 'step' : undefined }, tr(id))))),
+            card(summary, actions(saved ? button('export', download) : null,
+              button(saved ? 'delete' : 'restart', remove)))))
+      }
+      if (quiz) return h(QuizPage, { course, initialTarget: quiz, verificationTopic: session.topicKnowledgeIds[0], t, onBack: () => {
+        setQuiz(null)
+        setContext(inspect(session))
+        setPreview('')
+        setNotice(null)
+      } })
+      return h('main', { className: 'dsht-controls dsht-tutorial tut-stack', 'aria-busy': busy },
+        h('strong', { className: 'tut-tag' }, course.title + ' · ' + t('teacher.tutorial')),
+        warning ? h('p', { role: 'status' }, tr(warning)) : null,
+        problem ? actions(h('p', { role: 'alert' }, tr(problem)),
+          ['conflict', 'stale'].includes(problem) ? button('reload', load) : null) : null,
+        session ? lesson() : h('div', { className: 'tut-layout' }, form(),
+          card(h('h2', null, tr('plan')), h('ol', null, TUTORIAL_PLAN.map(id => h('li', { key: id }, tr(id)))),
+            h('small', null, tr('limit')))))
+    }
