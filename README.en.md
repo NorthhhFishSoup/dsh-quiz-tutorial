@@ -87,7 +87,7 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
   retry and review accuracy, high-confidence error rate), topic performance grouped by
   subject + topic (sortable by low accuracy or recent errors), misconception evidence and states,
   rolling 7-day / 30-day / all periods, and paginated recent history.
-- **Misconception evidence and variant generation (v1.3.0, unreleased)**: expand per-misconception
+- **Misconception evidence and variant generation (v1.3.0)**: expand per-misconception
   evidence in the dashboard and mistake notebook (source questions, option indexes, versions, modes, confidence,
   explanation-seen flag, `eventId`); distinguish supporting evidence, independent counterevidence
   and inconclusive verification; see suspected/repeated/needs_verification/improving/
@@ -225,11 +225,7 @@ matrices with KaTeX `bmatrix` and routes every matrix/label through the same ren
 
 ## Changelog
 
-### 1.3.0 (implemented, not released)
-
-> This v1.3.0 implementation is **unreleased**: `package.json` still says `1.2.0`; nothing has
-> been pushed, merged or tagged. Update the version and release artifacts only with explicit
-> authorization.
+### 1.3.0
 
 Cognitive diagnosis and question-variant generation (no new Host route/tool/skill/runtime
 dependency; the three routes, three tools and one skill stay unchanged):

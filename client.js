@@ -5058,6 +5058,21 @@ function countQuestionAttempts(attempts, deckId, questionId, questionVersion) {
   return count
 }
 
+// All UI mutations of retained Quiz events share one origin-wide lock.
+// Legacy browsers without Web Locks still use the synchronous storage path.
+// A denied lock must never start an uncoordinated second write.
+function quizHistoryWrite(write, settle = result => result, locks) {
+  const denied = () => ({ ok: false, code: 'unavailable' })
+  let pending
+  try {
+    if (locks === undefined) locks = typeof navigator === 'undefined' ? null : navigator.locks
+    if (locks?.request) pending = locks.request(HISTORY_KEY, write)
+  } catch {
+    return settle(denied())
+  }
+  return pending ? pending.then(settle, () => settle(denied())) : settle(write())
+}
+
 // Quiz-specific learning analytics over the flat quiz projection.
 //
 // Every function here works on the normalized quiz attempt objects produced by
@@ -10275,34 +10290,38 @@ function MermaidDiagram({ code, t }) {
 
       const written = useRef({ answers, mistakes })
       useEffect(() => {
-        try {
-          const raw = window.localStorage.getItem(STORAGE_KEY)
-          const latest = raw ? JSON.parse(raw) : {}
-          if (!latest || typeof latest !== 'object' || Array.isArray(latest) || latest.v > 2) return
-          window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            ...latest, v: 2, deckId, qi, tab, view,
-            answers: mergeProgressRecords(latest.answers, written.current.answers, answers, true),
-            mistakes: mergeProgressRecords(latest.mistakes, written.current.mistakes, mistakes),
-          }))
-          written.current = { answers, mistakes }
-        } catch {
-          /* storage may be unavailable */
-        }
+        quizHistoryWrite(() => {
+          try {
+            const raw = window.localStorage.getItem(STORAGE_KEY)
+            const latest = raw ? JSON.parse(raw) : {}
+            if (!latest || typeof latest !== 'object' || Array.isArray(latest) || latest.v > 2) return
+            window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
+              ...latest, v: 2, deckId, qi, tab, view,
+              answers: mergeProgressRecords(latest.answers, written.current.answers, answers, true),
+              mistakes: mergeProgressRecords(latest.mistakes, written.current.mistakes, mistakes),
+            }))
+            written.current = { answers, mistakes }
+          } catch {
+            /* storage may be unavailable */
+          }
+        })
       }, [deckId, qi, answers, mistakes, tab, view])
 
       const folderSnapshot = useRef(collapsedFolders)
       useEffect(() => {
-        try {
-          const previous = folderSnapshot.current
-          if (previous === collapsedFolders) return
-          const latest = new Set(normalizeCollapsedFolders(JSON.parse(window.localStorage.getItem(FOLDER_STORAGE_KEY) ?? '[]')))
-          for (const key of previous) if (!collapsedFolders.includes(key)) latest.delete(key)
-          for (const key of collapsedFolders) if (!previous.includes(key)) latest.add(key)
-          window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify([...latest]))
-          folderSnapshot.current = collapsedFolders
-        } catch {
-          /* storage may be unavailable */
-        }
+        quizHistoryWrite(() => {
+          try {
+            const previous = folderSnapshot.current
+            if (previous === collapsedFolders) return
+            const latest = new Set(normalizeCollapsedFolders(JSON.parse(window.localStorage.getItem(FOLDER_STORAGE_KEY) ?? '[]')))
+            for (const key of previous) if (!collapsedFolders.includes(key)) latest.delete(key)
+            for (const key of collapsedFolders) if (!previous.includes(key)) latest.add(key)
+            window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify([...latest]))
+            folderSnapshot.current = collapsedFolders
+          } catch {
+            /* storage may be unavailable */
+          }
+        })
       }, [collapsedFolders])
 
       // Drop collapse entries for folders that disappeared.  Guard the loading
@@ -10399,15 +10418,16 @@ function MermaidDiagram({ code, t }) {
 
       function rateQuestion(rating) {
         if (picked === null || !question || !practiceDeck) return
-        const result = appendQualityFeedback({ deck: practiceDeck, question, rating }, { details: true })
-        if (!result.ok) {
-          const saved = t('quality.saved')
-          setHistoryNotice(previous => previous?.startsWith(saved)
-            ? previous.slice(saved.length).trim() || null : previous)
-          setRatingFailure(questionKey)
-          return
-        }
-        acceptAppend(result, true)
+        quizHistoryWrite(() => appendQualityFeedback({ deck: practiceDeck, question, rating }, { details: true }), result => {
+          if (!result.ok) {
+            const saved = t('quality.saved')
+            setHistoryNotice(previous => previous?.startsWith(saved)
+              ? previous.slice(saved.length).trim() || null : previous)
+            setRatingFailure(questionKey)
+            return
+          }
+          acceptAppend(result, true)
+        })
       }
 
       const multi = question ? isMultiAnswer(question) : false
@@ -10496,6 +10516,8 @@ function MermaidDiagram({ code, t }) {
           : retryKeysRef.current.has(questionKey)
             ? 'retry'
             : 'practice'
+        // Consume only this submission’s retry flag, before waiting for another tab.
+        retryKeysRef.current.delete(questionKey)
         const attempt = buildLearningAttempt({
           id: createAttemptId(submittedAt),
           deck,
@@ -10509,23 +10531,28 @@ function MermaidDiagram({ code, t }) {
           attemptNumber: 1 + countQuestionAttempts(historyRef.current, deck.id, item.id, questionVersion(item)),
           eventSchemaVersion: QUIZ_EVENT_SCHEMA_VERSION,
         })
-        const appended = attempt
-          ? appendAttempt(attempt, { details: true })
-          : { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
-        if (appended.ok) {
-          retryKeysRef.current.delete(questionKey)
-          acceptAppend(appended)
-        } else {
-          // The answer and mistake book still work; just tell the truth about
-          // the history write instead of pretending it was persisted.
-          if (appended.code === 'unavailable') setHistoryError(t('analytics.historyUnavailable'))
-          else if (appended.code === 'unsupported-version') setHistoryError(t('analytics.historyNewer'))
-          else {
-            setHistoryError(t('analytics.historySaveFailed', {
-              message: appended.error || appended.code || 'unknown',
-            }))
+        quizHistoryWrite(() => {
+          if (!attempt) return { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
+          // Refresh the attempt number after acquiring the lock. Another tab
+          // may have answered this item while this submission was waiting.
+          const previous = readHistory().attempts
+          const number = 1 + countQuestionAttempts(previous, deck.id, item.id, attempt.questionVersion)
+          return appendAttempt({ ...attempt, attemptNumber: Math.max(number, attempt.attemptNumber) }, { details: true })
+        }, appended => {
+          if (appended.ok) {
+            acceptAppend(appended)
+          } else {
+            // The answer and mistake book still work; just tell the truth about
+            // the history write instead of pretending it was persisted.
+            if (appended.code === 'unavailable') setHistoryError(t('analytics.historyUnavailable'))
+            else if (appended.code === 'unsupported-version') setHistoryError(t('analytics.historyNewer'))
+            else {
+              setHistoryError(t('analytics.historySaveFailed', {
+                message: appended.error || appended.code || 'unknown',
+              }))
+            }
           }
-        }
+        })
         setAnswers((previous) => {
           const deckState = { ...(previous[deck.id] ?? {}), [item.id]: stored }
           return { ...previous, [deck.id]: deckState }
@@ -10743,28 +10770,29 @@ function MermaidDiagram({ code, t }) {
         } catch {
           return { ok: false, cancelled: true }
         }
-        const cleared = clearLearningHistory()
-        if (!cleared.ok) {
-          if (cleared.code === 'unavailable') {
-            setHistoryError(t('analytics.historyUnavailable'))
-            return { ok: false, message: t('analytics.historyUnavailable') }
+        return quizHistoryWrite(() => clearLearningHistory(), cleared => {
+          if (!cleared.ok) {
+            if (cleared.code === 'unavailable') {
+              setHistoryError(t('analytics.historyUnavailable'))
+              return { ok: false, message: t('analytics.historyUnavailable') }
+            }
+            if (cleared.code === 'unsupported-version') {
+              setHistoryError(t('analytics.historyNewer'))
+              return { ok: false, message: t('analytics.historyNewer') }
+            }
+            setHistoryError(t('analytics.historyClearFailed', {
+              message: cleared.error || cleared.code || 'unknown',
+            }))
+            return { ok: false }
           }
-          if (cleared.code === 'unsupported-version') {
-            setHistoryError(t('analytics.historyNewer'))
-            return { ok: false, message: t('analytics.historyNewer') }
-          }
-          setHistoryError(t('analytics.historyClearFailed', {
-            message: cleared.error || cleared.code || 'unknown',
-          }))
-          return { ok: false }
-        }
-        historyRef.current = []
-        setHistory([])
-        setHistoryEvents([])
-        setRatingFailure(null)
-        setHistoryError(null)
-        setHistoryNotice(null)
-        return { ok: true }
+          historyRef.current = []
+          setHistory([])
+          setHistoryEvents([])
+          setRatingFailure(null)
+          setHistoryError(null)
+          setHistoryNotice(null)
+          return { ok: true }
+        })
       }
 
       function openQuestion(deckId, questionId) {
@@ -10822,7 +10850,7 @@ function MermaidDiagram({ code, t }) {
           for (const key of [...explanationSeenRef.current]) {
             if (key.startsWith(`${deck.id}::`)) explanationSeenRef.current.delete(key)
           }
-          const purged = purgeDeckHistory(deck.id, undefined, { details: true })
+          const purged = await quizHistoryWrite(() => purgeDeckHistory(deck.id, undefined, { details: true }))
           if (purged.ok) {
             historyRef.current = purged.attempts
             setHistory(purged.attempts)

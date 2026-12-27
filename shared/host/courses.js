@@ -33,7 +33,8 @@ function courseInfo(input) {
   const aliases = input.subjectAliases === undefined ? [] : input.subjectAliases
   requireValid(Array.isArray(aliases) && aliases.length <= 50, '课程别名最多 50 项')
   return {
-    id: input.id, title: text(input.title, 120), description: text(input.description, 600, true),
+    id: input.id, title: text(input.title, 120), description: text(
+      typeof input.description === 'string' ? input.description.replace(/\r?\n/g, ' ') : input.description, 600, true),
     subjectAliases: [...new Set(aliases.map(alias => text(alias, 120)))],
   }
 }

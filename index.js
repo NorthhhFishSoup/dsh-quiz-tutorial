@@ -7,11 +7,13 @@ import { guarded, isJsonRequest, readJsonBody, sendJson, sendError } from './sha
 
 export { __internal } from './modules/quiz/host.js'
 
-function jsonAction(action, code) {
-  return async (req, res) => {
+function jsonAction(action, code, maxBytes) {
+  return async (req, res, peer) => {
     if (!isJsonRequest(req)) return sendError(res, 415, 'unsupported-media-type', 'JSON required')
     try {
-      const body = await readJsonBody(req)
+      const body = await readJsonBody(req, maxBytes)
+      // The owner connection can end while the request body is streaming.
+      if (peer?.signal?.aborted) return sendError(res, 401, 'unauthenticated', 'Session ended')
       sendJson(res, 200, { ...action(body), ok: true })
     } catch (error) {
       // Filesystem and parser exceptions can contain private paths or input.
@@ -31,12 +33,12 @@ function registerRoute(ctx, path, method, handler, { asset = false } = {}) {
   })
 }
 
-function context(ctx, meta, storage, citation) {
+function context(ctx, meta, storage, citation, pending) {
   function register(service, def, label) {
     if (!meta[service].includes(def.name)) throw new Error('Undeclared ' + service + ' name')
-    ctx.inject([service], target => {
+    pending.push(() => ctx.inject([service], target => {
       target.effect(() => target[service].register(def), label)
-    })
+    }))
   }
   return Object.freeze({
     meta, storage, citation,
@@ -44,7 +46,8 @@ function context(ctx, meta, storage, citation) {
       if (!meta.routePrefix || !path.startsWith(meta.routePrefix + '/') || path.includes('..')) {
         throw new Error('Route outside module namespace')
       }
-      registerRoute(ctx, path, method, handler, options)
+      if (options?.asset && path !== '/dsh-quiz/mermaid.min.js') throw new Error('Private route')
+      pending.push(() => registerRoute(ctx, path, method, handler, options))
     },
     registerTool(def, label) { register('tools', def, label) },
     registerSkill(def) { register('skills', def, def.name) },
@@ -65,7 +68,10 @@ export function apply(ctx, options = {}) {
       ?? storagePath(root, meta.storage.dir))
     try {
       storage?.()
-      const api = meta.activate(context(ctx, meta, storage, citation))
+      // Validate a complete descriptor before exposing any of its contributions.
+      const pending = []
+      const api = meta.activate(context(ctx, meta, storage, citation, pending))
+      for (const register of pending) register()
       modules.set(meta.id, api)
     } catch {
       report('Failed to activate ' + meta.id)
@@ -82,5 +88,5 @@ export function apply(ctx, options = {}) {
     }
   })
   registerRoute(ctx, '/dsh-teacher/courses/create', 'POST',
-    jsonAction(input => ({ course: saveCourse(courses(), input) }), 'invalid-course'))
+    jsonAction(input => ({ course: saveCourse(courses(), input) }), 'invalid-course', 48 * 1024))
 }

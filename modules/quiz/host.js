@@ -1072,6 +1072,8 @@ function deckHandlers(dirs) {
     }
     try {
       const body = await readJsonBody(req)
+      // The owner connection can end while the request body is streaming.
+      if (peer?.signal?.aborted) return sendError(res, 401, 'unauthenticated', 'Session ended')
       const id = typeof body?.id === 'string' ? body.id.trim() : ''
       if (!ID_PATTERN.test(id)) {
         sendError(res, 400, 'invalid-id', 'id 格式不合法（只能是小写字母、数字、-、_，最长 64 字符）。')

@@ -168,3 +168,30 @@ test('manual grants yield only selected lines, disclose drift, and never reveal 
   assert.equal(readFileSync(file, 'utf8'), raw)
   assert.equal(readFileSync(material, 'utf8'), 'First\nChanged\nsecret-tail')
 })
+
+test('revoking an owner during a body read prevents later mutations or material reads', async t => {
+  const { root, routes } = setup(t, modern)
+  for (const [path, body] of [[create, course], [citation, query], [quiz + '/delete', { id: 'old' }]]) {
+    const controller = new AbortController()
+    const req = {
+      method: 'POST', headers,
+      async *[Symbol.asyncIterator]() {
+        yield Buffer.from(JSON.stringify(body))
+        controller.abort()
+      },
+    }
+    const response = makeRes()
+    await routes.get(path).handler(req, response, { ...owner, signal: controller.signal })
+    assert.equal(response.status, 401, path)
+    assert.deepEqual(readdirSync(root), [])
+  }
+})
+
+test('course creation accepts a full set of UTF-8 aliases and a multiline form description', async t => {
+  const { send } = setup(t, modern)
+  const subjectAliases = Array.from({ length: 50 }, (_, i) => String(i).padStart(2, '0') + '书'.repeat(118))
+  const response = await send(create, { ...course, description: 'one\ntwo', subjectAliases })
+  assert.equal(response.status, 200)
+  assert.equal(response.json().course.description, 'one two')
+  assert.deepEqual(response.json().course.subjectAliases, subjectAliases)
+})

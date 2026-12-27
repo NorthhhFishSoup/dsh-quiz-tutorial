@@ -256,7 +256,7 @@ test('architecture documents implemented/planned boundaries, persistence, unknow
   assert.match(architecture, /knowledge-graph\.js/)
   assert.match(architecture, /item-quality\.js/)
   assert.match(architecture, /adaptive-selection\.js/)
-  assert.match(architecture, /v1\.3\.0 \(implemented, unreleased\)/)
+  assert.match(architecture, /v1\.3\.0 \(release baseline\)/)
   assert.match(architecture, /v1\.3\.0/)
   assert.match(architecture, /v2\.0\.0/)
 })

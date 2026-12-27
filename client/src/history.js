@@ -1637,3 +1637,18 @@ function countQuestionAttempts(attempts, deckId, questionId, questionVersion) {
   }
   return count
 }
+
+// All UI mutations of retained Quiz events share one origin-wide lock.
+// Legacy browsers without Web Locks still use the synchronous storage path.
+// A denied lock must never start an uncoordinated second write.
+function quizHistoryWrite(write, settle = result => result, locks) {
+  const denied = () => ({ ok: false, code: 'unavailable' })
+  let pending
+  try {
+    if (locks === undefined) locks = typeof navigator === 'undefined' ? null : navigator.locks
+    if (locks?.request) pending = locks.request(HISTORY_KEY, write)
+  } catch {
+    return settle(denied())
+  }
+  return pending ? pending.then(settle, () => settle(denied())) : settle(write())
+}

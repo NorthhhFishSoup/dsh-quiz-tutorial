@@ -10,7 +10,10 @@ import { tempDirs } from './helpers.mjs'
 
 test('registry validates before reserving names and isolates conflicts', () => {
   const [quiz, notes] = registry
-  const bad = [null, { tools: [] }, { ...notes, tools: [null] }, { ...notes, skills: ['a', 'a'] },
+  const bad = [{ ...notes, routePrefix: '/dsh-teacher' },
+    { ...notes, routePrefix: '/dsh-teacher/courses/x' },
+   { ...notes, routePrefix: '/dsh-teacher/courses' },
+    { ...notes, storage: { namespace: 'notes', dir: 'dsh-teacher/courses' } }, null, { tools: [] }, { ...notes, tools: [null] }, { ...notes, skills: ['a', 'a'] },
     { ...notes, files: ['../escape.js'] }, { ...notes, storage: { namespace: 'bad', dir: '../escape' } },
     ...['panel', 'id', 'routePrefix', 'tools', 'skills', 'files', 'storage'].map(field =>
       ({ ...notes, [field]: quiz[field], ...(field === 'id' ? { labelKey: quiz.labelKey } : {}) }))]

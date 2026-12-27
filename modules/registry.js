@@ -27,7 +27,11 @@ export const registry = [
 // Keep the first owner of every public name. A rejected module cannot reserve
 // names and accidentally shadow a later valid descriptor.
 export function validateRegistry(entries, report = message => { throw new Error(message) }) {
-  const owners = new Map()
+  const owners = new Map([
+    ['route:/dsh-teacher/courses', 'shell'],
+    ['storage:dsh-teacher/courses', 'shell'],
+    ['namespace:dsh-teacher', 'shell'],
+  ])
   const accepted = []
   for (const entry of entries) {
     if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
@@ -57,6 +61,8 @@ export function validateRegistry(entries, report = message => { throw new Error(
     if (routePrefix) keys.push('route:' + routePrefix)
     if (storage) keys.push('namespace:' + storage.namespace, 'storage:' + storage.dir)
     const conflict = keys.find((key, index) => owners.has(key) || keys.indexOf(key) !== index)
+      ?? [...owners.keys()].find(key => /^(route|storage):/.test(key)
+        && keys.some(other => other.startsWith(key + '/') || key.startsWith(other + '/')))
     if (conflict) {
       report(id + ' conflicts with ' + (owners.get(conflict) || id) + ' on ' + conflict)
       continue

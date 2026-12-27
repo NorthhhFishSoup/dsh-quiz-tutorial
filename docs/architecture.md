@@ -1,8 +1,7 @@
 # DSH Teacher, Learning Core and Quiz
 
-This document describes the **implemented** v2.0.0 architecture (unreleased;
-`package.json` still says `1.2.0` because no release/version change was
-authorized). The [Teacher workspace](teacher.md) keeps the package, plugin,
+The integrated v2.0.0 workspace is an unreleased development milestone.
+The package version remains `1.3.0`. The [Teacher workspace](teacher.md) keeps the package, plugin,
 panel slot ID, Quiz data directory and all existing storage keys. The selected
 course preference is stored separately in `dsh-teacher:activeCourse`.
 
@@ -337,7 +336,7 @@ source/type validator and quiz code must not parse its payload.
 
 ## Migration path (v2.0.0 implemented; later versions planned)
 
-1. **v1.3.0 (implemented, unreleased)** — misconception evidence/diagnosis
+1. **v1.3.0 (release baseline)** — misconception evidence/diagnosis
    states, quiz event v2 snapshots, explicit variant/verification metadata and
    the local targeted-generation request; no change to the Learning Core
    boundary and no release/version bump yet.

@@ -10,14 +10,14 @@ const components = (tree, name) => collectElements(tree, node => node.type?.name
 const buttons = tree => collectElements(tree, node => node.type === 'button')
 const button = (tree, label) => buttons(tree).find(node => textContent(node) === label)
 
-function mount(language, answered = true) {
+function mount(language, answered = true, globals = {}) {
   const memory = memoryStorage()
   const deck = sampleDeck()
   memory.seed('dsh-quiz:state:v1', JSON.stringify({
     v: 2, view: 'practice', deckId: deck.id, qi: 0,
     answers: answered ? { [deck.id]: { q1: 0 } } : {},
   }))
-  const client = loadClient({ memory })
+  const client = loadClient({ memory, globals })
   const labels = client.run(language)
   const t = (key, args = {}) => {
     assert.equal(typeof labels[key], 'string', 'missing ' + language + ' label ' + key)
@@ -146,4 +146,20 @@ test('quality panel opens on demand, pages through observed items and never name
     assert.ok(textContent(panel({ rows: [], ratedCount: 0, flaggedCount: 0 })).includes(t('quality.empty')))
     assert.equal(memory.stats.writes, 0)
   }
+})
+
+test('a queued first submission cannot consume the next retry', async () => {
+  const pending = []
+  const locks = { request: (_, work) => new Promise(resolve => pending.push(() => resolve(work()))) }
+  const { client, page, memory } = mount('en', false, { navigator: { locks } })
+  const pick = () => components(page(), 'OptionButton')[0].props.onPick(0)
+  pick()
+  components(page(), 'Solution')[0].props.onRetry()
+  pending.shift()()
+  await new Promise(resolve => setImmediate(resolve))
+  pick()
+  pending.shift()()
+  await new Promise(resolve => setImmediate(resolve))
+  const { attempts } = client.callJson('readHistory', memory.storage)
+  assert.deepEqual(attempts.map(a => [a.attemptNumber, a.mode]), [[1, 'practice'], [2, 'retry']])
 })
