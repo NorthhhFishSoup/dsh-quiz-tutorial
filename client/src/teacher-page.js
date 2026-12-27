@@ -106,10 +106,24 @@
         }
       }
 
+      const [preferenceRevision, invalidatePreferences] = useState(0)
       useEffect(() => {
         load()
-        return () => { sequence.current++ }
+        function changed(event) {
+          if (event.key === null || event.key === AUTONOMY_STORAGE_KEY) invalidatePreferences(n => n + 1)
+        }
+        window.addEventListener?.('storage', changed)
+        return () => {
+          sequence.current++
+          window.removeEventListener?.('storage', changed)
+        }
       }, [])
+      const hidden = useMemo(() => {
+        if (module) return null
+        const settings = readAutonomyProfiles()
+        return new Set(settings.ok ? settings.profiles
+          .filter(row => row.enabled && !row.showProgress).map(row => row.courseId) : [])
+      }, [module, preferenceRevision])
 
       const course = data?.courses.find(item => item.id === activeId) || null
       const catalogue = useMemo(() => {
@@ -183,7 +197,7 @@
           h('span', { className: 'dsht-secondary' }, t('teacher.contents', {
             decks: item.deckIds.length, materials: item.materials.length,
           })),
-          progress(item.deckIds))
+          hidden.has(item.id) ? null : progress(item.deckIds))
       }
       function deckList(ids, label) {
         return h('details', { className: 'dsht-list' },
@@ -192,7 +206,8 @@
             const item = catalogue.get(id)
             return h('li', { key: id },
               h('span', null, item?.deck.title || id),
-              item ? h('span', null, item.deck.subject || t('folder.uncategorized'), ' · ', item.done, ' / ', item.total) : null)
+              item ? h('span', null, item.deck.subject || t('folder.uncategorized'),
+                hidden.has(course?.id) ? null : ' · ' + item.done + ' / ' + item.total) : null)
           })) : h('p', null, t('teacher.emptyDecks')))
       }
 
@@ -237,7 +252,7 @@
               h('div', null,
                 h('h1', null, course?.title || t('teacher.courses')),
                 course?.description ? h('p', null, course.description) : null),
-              course ? progress(course.deckIds) :
+              course ? (hidden.has(course.id) ? null : progress(course.deckIds)) :
                 button(t('teacher.create'), () => setCreating(!creating), h(TeacherIcon, { name: 'add' }), '', {
                   'aria-expanded': creating, disabled: busy || !data,
                 })),

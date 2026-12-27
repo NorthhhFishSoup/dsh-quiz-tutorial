@@ -172,6 +172,7 @@
                   item.confirmation ? h('p', null, tr('review'), ' · ', t('tutorial.' + item.confirmation)) : null)))
               : h('p', null, tr('empty')))),
           h('aside', { className: 'mem-stack' },
+            h(AutonomyPanel, { t, course, key: course.id }),
             card('identity', view.goal ? h('p', null, tr('tutorialGoal'), ' · ', view.goal) : null,
               preferences.ok ? h('form', { onSubmit: submit },
                 field('goal'), field('interests'), h('small', null, tr('privacy')),

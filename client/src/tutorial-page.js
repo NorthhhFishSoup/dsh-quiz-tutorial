@@ -9,6 +9,9 @@
       const [warning, setWarning] = useState(null)
       const [answer, setAnswer] = useState('')
       const [include, setInclude] = useState(false)
+      const [profile, setProfile] = useState(() => readAutonomy(course.id).profile)
+      const consentRevision = useRef(0)
+      const [shareProfile, setShareProfile] = useState(false)
       const [proposal, setProposal] = useState('')
       const [edited, setEdited] = useState(null)
       const [preview, setPreview] = useState('')
@@ -31,6 +34,7 @@
         setContext(s ? inspect(s) : null)
         if (!keepAnswer) setAnswer('')
         setInclude(false)
+        setShareProfile(false)
         setProposal('')
         setEdited(null)
         setPreview('')
@@ -77,7 +81,19 @@
       useEffect(() => {
         alive.current = true
         load()
-        return () => { alive.current = false }
+        function revoke(event) {
+          if (event.key !== AUTONOMY_STORAGE_KEY && event.key !== null) return
+          consentRevision.current++
+          setShareProfile(false)
+          setProfile(readAutonomy(course.id).profile)
+          setPreview('')
+          setNotice(null)
+        }
+        window.addEventListener?.('storage', revoke)
+        return () => {
+          alive.current = false
+          window.removeEventListener?.('storage', revoke)
+        }
       }, [course.id])
 
       async function accept(result, persist, keepAnswer) {
@@ -140,6 +156,7 @@
         setTimeout(() => URL.revokeObjectURL(a.href), 1000)
       }
       function prepare(copy) {
+        const revision = consentRevision.current
         run(async () => {
           const latest = quizCourseSnapshot(await teacherRequest('overview'), course)
           if (!latest) {
@@ -150,8 +167,20 @@
           const fresh = tutorialContext(latest.decks, course, session.prerequisiteId || session.topicKnowledgeIds[0],
             readHistory(), readStored(), Date.now())
           setContext(fresh)
-          const text = tutorialRequest(session, fresh, include ? answer : '', tr('language') === 'en')
-          if (!text) return setProblem('invalid')
+          if (consentRevision.current !== revision) return
+          const current = shareProfile ? readAutonomy(course.id).profile : null
+          if (shareProfile && (!current?.enabled || !historyJsonEqual(current, profile))) {
+            setShareProfile(false)
+            setProfile(current)
+            setPreview('')
+            setNotice(null)
+            return setProblem('preferencesChanged')
+          }
+          const text = tutorialRequest(session, fresh, include ? answer : '', tr('language') === 'en', current)
+          if (!text) {
+            setPreview('')
+            return setProblem('invalid')
+          }
           setPreview(text)
           if (copy && text === preview) {
             try {
@@ -227,6 +256,9 @@
           h('small', null, tr('bridge')),
           session.currentStep === 'respond' && answer ? check('include', 'include', {
             checked: include, onChange: e => { setInclude(e.target.checked); setPreview(''); setNotice(null) },
+          }) : null,
+          profile?.enabled ? check('preferences', 'preferences', {
+            checked: shareProfile, onChange: e => { setShareProfile(e.target.checked); setPreview(''); setNotice(null) },
           }) : null,
           preview ? h('textarea', { readOnly: true, 'aria-label': tr('send'), value: preview, rows: 6,
             onFocus: e => e.target.select() }) : null,

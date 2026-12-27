@@ -1,4 +1,5 @@
 const policyZh = {
+  'policy.defaults': '偏好只设置初始排序和时长，可手动调整',
   'policy.action.finish': '查看总结并结束教程',
   'policy.catalogue': '课程或题集有更新，请返回课程后重新进入教学建议。',
   'policy.retract': '撤回结果',
@@ -93,6 +94,7 @@ const policyZh = {
 }
 
 const policyEn = {
+  'policy.defaults': 'Preferences set the initial order and budget. Both can be changed here',
   'policy.action.finish': 'Review summary and finish',
   'policy.catalogue': 'Course or decks changed. Return to the course and reopen teaching options.',
   'policy.retract': 'Retract outcome',

@@ -21,7 +21,8 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
         const memory = buildLearningMemory({ course, decks, history, tutorial: readTutorialStore(), now })
         const view = buildDailyCurriculum({ course, decks, plan: stored.plan, memory,
           history, progress: readStored(), now })
-        return { ...stored, view, skills: new Map(memory.rows.map(row => [row.knowledgeId, row])) }
+        const profile = readAutonomy(course.id).profile
+        return { ...stored, view, showProgress: !profile?.enabled || profile.showProgress, skills: new Map(memory.rows.map(row => [row.knowledgeId, row])) }
       }
       function refresh(notice = null) {
         const state = read()
@@ -33,6 +34,10 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
         alive.current = true
         refresh()
         const invalidate = event => {
+          if (event.key === AUTONOMY_STORAGE_KEY) {
+            const profile = readAutonomy(course.id).profile
+            setData(previous => previous && { ...previous, showProgress: !profile?.enabled || profile.showProgress })
+          }
           if (event.key === null || [CURRICULUM_STORAGE_KEY, HISTORY_KEY, TUTORIAL_STORAGE_KEY,
             STORAGE_KEY].includes(event.key)) {
             setData(null)
@@ -220,7 +225,7 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
                   required: true, type: 'number', disabled: busy || !!editor })),
                 h('button', { type: 'submit', disabled: busy || !!editor }, tr('set'))),
               h('div', { className: 'plan-total' }, tr('total', { used: view.totalMinutes, max: plan.minutes }),
-                h('progress', { value: view.totalMinutes, max: plan.minutes, 'aria-label': tr('today') })),
+                data.showProgress && h('progress', { value: view.totalMinutes, max: plan.minutes, 'aria-label': tr('today') })),
               view.daily.length ? view.daily.map((row, index) => task(row, index, true))
                 : h('p', null, tr(plan.objectives.length ? 'rest' : 'empty'))),
             h('small', null, tr('help'))),

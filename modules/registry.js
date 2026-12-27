@@ -30,7 +30,7 @@ export const registry = [
   },
   {
     id: 'memory', labelKey: 'teacher.memory', panel: 'MemoryPage', requiresCourse: true,
-    routePrefix: null, tools: [], skills: [], files: ['memory-page.js'],
+    routePrefix: null, tools: [], skills: [], files: ['autonomy-page.js', 'memory-page.js'],
   },
   {
     id: 'curriculum', labelKey: 'teacher.curriculum', panel: 'CurriculumPage', requiresCourse: true,
@@ -38,7 +38,7 @@ export const registry = [
   },
   {
     id: 'policy', labelKey: 'teacher.policy', panel: 'PolicyPage', requiresCourse: true,
-    routePrefix: null, tools: [], skills: [], files: ['policy-page.js'],
+    routePrefix: null, tools: [], skills: [], files: ['scene-page.js', 'policy-page.js'],
   },
 ]
 

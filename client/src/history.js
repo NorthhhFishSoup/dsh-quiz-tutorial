@@ -1350,6 +1350,7 @@ function historyCanRetryQuota(storage) {
   try {
     return !storage.getItem(TUTORIAL_STORAGE_KEY) && !storage.getItem(MEMORY_PROFILE_STORAGE_KEY)
       && !storage.getItem(CURRICULUM_STORAGE_KEY) && !storage.getItem(POLICY_STORAGE_KEY)
+      && !storage.getItem(AUTONOMY_STORAGE_KEY)
   } catch {
     return false
   }

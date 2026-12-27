@@ -476,3 +476,114 @@ test('switching experiments never relabels a different lab as the original goal'
     assert.equal(textContent(lab()).includes('Predict hits'), id === 'tlb')
   }
 })
+
+const settingsKey = 'dsh-teacher:autonomy:v1'
+function settingsRecord(enabled = true) {
+  return JSON.stringify({ schemaVersion: 1, profiles: [{
+    courseId: 'os', enabled, style: 'direct', challenge: 'gentle', scene: 'game',
+    showProgress: false, revision: 1, updatedAt: 1, minutes: 15,
+  }] })
+}
+
+test('active preferences set overridable policy defaults and hide course progress without editing a plan', async () => {
+  const key = 'dsh-teacher:curriculum:v1'
+  const plan = { schemaVersion: 1, courseId: 'os', revision: 1, updatedAt: 1, minutes: 30,
+    objectives: [{ id: 'a', knowledgeId: 'os.mutex', title: 'Locks', state: 'pending',
+      materialId: null, activity: 'tutorial' }], relations: [], undo: null }
+  for (const enabled of [true, false]) {
+    const data = fixture()
+    data.decks[0].questions[0].knowledgeIds = ['os.mutex']
+    const initial = { [ACTIVE]: 'os', [key]: JSON.stringify({ schemaVersion: 1, plans: [plan] }),
+      [settingsKey]: settingsRecord(enabled) }
+    const { policy, click, page, memory } = mount({ initial, respond: () => data })
+    await settle()
+    assert.equal(elements(page(), 'progress').length, enabled ? 0 : 1)
+    click('teacher.policy')
+    const minutes = () => elements(policy(), 'input').find(n => n.props.name === 'minutes').props
+    const mode = () => elements(policy(), 'select').find(n => n.props.name === 'mode').props
+    assert.equal(minutes().value, enabled ? 15 : 30)
+    assert.equal(mode().value, enabled ? 'weakness' : 'balanced')
+    assert.equal(!!component(policy(), 'ScenePractice'), enabled)
+    mode().onChange({ target: { value: 'manual' } })
+    minutes().onChange({ target: { value: '20' } })
+    assert.equal(mode().value, 'manual')
+    assert.equal(minutes().value, '20')
+    assert.equal(memory.peek(key), initial[key])
+  }
+})
+
+test('retracting settings between preview and copy revokes the request without changing the tutorial', async () => {
+  const copies = []
+  const { click, tutorial, memory } = mount({ initial: { [ACTIVE]: 'os', [settingsKey]: settingsRecord() },
+    globals: { FormData: Map, navigator: { clipboard: { writeText: text => copies.push(text) } } } })
+  await settle()
+  click('teacher.tutorial')
+  tutorial()
+  await settle()
+  elements(tutorial(), 'form')[0].props.onSubmit({ preventDefault() {},
+    currentTarget: [['goal', 'Mutex'], ['topic', 'os.mutex']] })
+  await settle()
+  const button = id => elements(tutorial(), 'button').find(n => n.props['data-action'] === id)
+  const share = elements(tutorial(), 'input').find(n => n.props.name === 'preferences')
+  assert.equal(share.props.checked, false)
+  share.props.onChange({ target: { checked: true } })
+  button('send').props.onClick()
+  await settle()
+  assert.ok(elements(tutorial(), 'textarea').some(n => n.props.value.includes('"scene":"game"')))
+  memory.unseed(settingsKey)
+  button('copy').props.onClick()
+  await settle()
+  assert.equal(copies.length, 0)
+  assert.equal(button('copy'), undefined)
+  assert.ok(button('send'))
+})
+
+test('a storage invalidation cannot restore a pending preview after its checkbox was cleared', async () => {
+  const copies = []
+  let invalidate, release
+  let wait = false
+  const { click, tutorial } = mount({ initial: { [ACTIVE]: 'os', [settingsKey]: settingsRecord() },
+    respond: () => wait ? new Promise(resolve => { release = () => resolve(fixture()) }) : fixture(),
+    globals: { FormData: Map, navigator: { clipboard: { writeText: text => copies.push(text) } },
+      addEventListener(type, handler) { if (type === 'storage') invalidate = handler } } })
+  await settle()
+  click('teacher.tutorial')
+  tutorial()
+  await settle()
+  elements(tutorial(), 'form')[0].props.onSubmit({ preventDefault() {},
+    currentTarget: [['goal', 'Mutex'], ['topic', 'os.mutex']] })
+  await settle()
+  const button = id => elements(tutorial(), 'button').find(n => n.props['data-action'] === id)
+  const share = () => elements(tutorial(), 'input').find(n => n.props.name === 'preferences')
+  share().props.onChange({ target: { checked: true } })
+  button('send').props.onClick()
+  await settle()
+  wait = true
+  button('copy').props.onClick()
+  await settle()
+  invalidate({ key: settingsKey })
+  assert.equal(share().props.checked, false)
+  release()
+  await settle()
+  assert.equal(copies.length, 0)
+  assert.equal(button('copy'), undefined)
+})
+
+test('cross-tab progress visibility updates without discarding the curriculum editor', async () => {
+  const listeners = []
+  const { page, planner, click, memory } = mount({ initial: { [ACTIVE]: 'os' },
+    globals: { addEventListener(type, handler) { if (type === 'storage') listeners.push(handler) } } })
+  await settle()
+  assert.equal(elements(page(), 'progress').length, 1)
+  click('teacher.curriculum')
+  planner()
+  const editor = () => elements(planner(), 'form').find(n => n.props.className === 'plan-form')
+  elements(planner(), 'button').find(n => n.props['data-plan'] === 'add').props.onClick()
+  assert.ok(editor())
+  for (const enabled of [true, false]) {
+    memory.seed(settingsKey, settingsRecord(enabled))
+    for (const handler of listeners) handler({ key: settingsKey })
+    assert.ok(editor())
+    assert.equal(elements(planner(), 'progress').length, enabled ? 0 : 1)
+  }
+})

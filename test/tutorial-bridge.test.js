@@ -159,3 +159,17 @@ test('candidate accepts only a bounded, exact, current JSON rubric for the respo
     assert.equal(parse(text), null)
   }
 })
+
+test('only explicitly included settings for the same course may enter a teaching request', () => {
+  const fields = { style: 'direct', challenge: 'gentle', scene: 'game', minutes: 15 }
+  const profile = { ...fields, courseId: 'os', enabled: true, revision: 1, updatedAt: NOW, showProgress: false }
+  const request = p => call('tutorialRequest', start, context(), '', true, p)
+  const body = text => JSON.parse(text.split('\n').at(-1))
+  assert.ok(!('preferences' in body(request(null))))
+  const { preferences, ...rest } = body(request(deepFreeze(profile)))
+  assert.deepEqual(preferences, fields)
+  assert.deepEqual(rest, body(request(null)))
+  for (const delta of [{ courseId: 'ml' }, { enabled: false }, { scene: 'untrusted' }, { notes: 'private' }]) {
+    assert.equal(request({ ...profile, ...delta }), null)
+  }
+})

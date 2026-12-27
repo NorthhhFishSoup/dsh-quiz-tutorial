@@ -409,3 +409,7 @@ The [teaching policy](policy.md) consumes a read-only projection of the curricul
 ### Guided experiments
 
 The [Lab module](guided-labs.md) selects a versioned descriptor by explicit skill mapping. The curriculum and teaching policy use the same mapping. The TLB engine is a pure trace generator. Lab inputs and self-reports never enter the event stores. The coding exercise displays static source and a command without an execution bridge.
+
+### Learner autonomy
+
+[Course preferences](autonomy.md) use an independent, optional declaration. Policy defaults derive only the order and budget. Existing quizzes, storage formats and review estimates stay unchanged. Scene comparisons share a question and answer state and emit no events. Request generation projects four approved fields only after opt-in.

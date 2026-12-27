@@ -1,4 +1,6 @@
 const tutorialZh = {
+  'tutorial.preferences': '本次请求附上讲解方式、挑战级别、情境和时长偏好',
+  'tutorial.preferencesChanged': '偏好已变更，请重新确认分享范围。',
   'teacher.tutorial': '交互教程',
   'teacher.tutorialHint': '从一个问题开始，逐步推理，再独立验证。',
   'tutorial.language': 'zh',
@@ -91,6 +93,8 @@ const tutorialZh = {
 }
 
 const tutorialEn = {
+  'tutorial.preferences': 'Include style, challenge, scene and duration in this request',
+  'tutorial.preferencesChanged': 'Preferences changed. Confirm what to share again.',
   'teacher.tutorial': 'Tutorial',
   'teacher.tutorialHint': 'Explore one question, reason through it and test your understanding.',
   'tutorial.language': 'en',

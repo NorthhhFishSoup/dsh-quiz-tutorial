@@ -2,11 +2,13 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
       const tr = key => t('policy.' + key)
       function snapshot() {
         const stored = readCurriculum(course.id)
-        return { stored, history: readHistory(), tutorial: readTutorialStore(), progress: readStored(),
+        const { profile } = readAutonomy(course.id)
+        const preference = profile?.enabled ? profile : null
+        return { stored, preference, history: readHistory(), tutorial: readTutorialStore(), progress: readStored(),
           log: readPolicyLog(course.id), now: Date.now() }
       }
       const [data, setData] = useState(snapshot)
-      const [mode, setMode] = useState('balanced')
+      const [override, setMode] = useState(null)
       const [allowed, setAllowed] = useState(TEACHING_ACTIONS)
       const [budget, setBudget] = useState(null)
       const [goal, setGoal] = useState('')
@@ -15,12 +17,19 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
       const [message, setMessage] = useState(null)
       const alive = useRef(false)
       const pending = useRef(false)
-      const { stored, log } = data
+      const { stored, log, preference } = data
+      const mode = override ?? (!preference ? 'balanced' : preference.style === 'direct' ? 'weakness' : 'diagnosis')
+      const defaultMinutes = Math.min(stored.plan?.minutes ?? 0, preference?.minutes ?? 480)
       useEffect(() => {
         alive.current = true
         function invalidate(event) {
           if (event.key === null || [HISTORY_KEY, STORAGE_KEY, POLICY_STORAGE_KEY,
-            CURRICULUM_STORAGE_KEY, TUTORIAL_STORAGE_KEY].includes(event.key)) setMessage('stale')
+            CURRICULUM_STORAGE_KEY, TUTORIAL_STORAGE_KEY, AUTONOMY_STORAGE_KEY].includes(event.key)) {
+            setMessage('stale')
+            if (event.key === null || event.key === AUTONOMY_STORAGE_KEY) {
+              setData(previous => ({ ...previous, preference: null }))
+            }
+          }
         }
         window.addEventListener?.('storage', invalidate)
         return () => {
@@ -38,7 +47,7 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
       }
       function calculate({ stored, now, history, tutorial, progress }) {
         if (!stored.ok) return null
-        const minutes = budget === null ? stored.plan.minutes : Number(budget)
+        const minutes = budget === null ? defaultMinutes : Number(budget)
         return decideTeaching({ course, decks, plan: stored.plan, now, history, tutorial,
           progress, mode, goalId: goal || null, allowed, minutes })
       }
@@ -78,7 +87,8 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
             || decks.some(deck => !historyJsonEqual(byId.get(deck.id), deck))) return setMessage('catalogue')
           function valid() {
             const fresh = snapshot()
-            return historyJsonEqual(fresh.stored.plan, stored.plan) && historyJsonEqual(calculate(fresh), decision)
+            return historyJsonEqual(fresh.preference, preference)
+              && historyJsonEqual(fresh.stored.plan, stored.plan) && historyJsonEqual(calculate(fresh), decision)
           }
           if (!valid()) return setMessage('stale')
           if (record && !await commit({ type: 'choose', decision, choice })) return
@@ -108,12 +118,14 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
       const error = key => ['catalogue', 'stale', 'capacity', 'invalid'].includes(key) ? tr(key) : t('memory.' + key)
       function settings(plan) {
         return h('section', { className: 'plan-card' }, h('h2', null, tr('settings')),
+          preference ? h('small', null, tr('defaults'), ' · ', t('autonomy.' + preference.style),
+            ' · ', preference.minutes, ' min') : null,
           label('goal', h('select', { name: 'goal', value: goal, disabled: busy, onChange: e => setGoal(e.target.value) },
             option('', tr('all')), plan.objectives.map(o => option(o.id, o.title)))),
           label('mode', h('select', { name: 'mode', value: mode, disabled: busy, onChange: e => setMode(e.target.value) },
             TEACHING_MODES.map(id => option(id, tr(id))))),
           label('minutes', h('input', { type: 'number', min: 0, max: 480, name: 'minutes', disabled: busy,
-            value: budget ?? plan.minutes, onChange: e => setBudget(e.target.value) })),
+            value: budget ?? defaultMinutes, onChange: e => setBudget(e.target.value) })),
           h('fieldset', null, h('legend', null, tr('permissions')),
             TEACHING_ACTIONS.filter(id => id !== 'pause').map(id => checkbox(tr('action.' + id), id, allowed.includes(id),
               checked => setAllowed(checked ? [...allowed, id] : allowed.filter(x => x !== id))))),
@@ -136,6 +148,10 @@ function PolicyPage({ t, course, decks, onLaunch, onPlan }) {
             h('span', { className: 'plan-time' }, row.minutes, ' min')),
           h('small', null, row.objective?.title),
           basis(row),
+          row.available && preference && preference.scene !== 'plain' && message !== 'stale'
+            && ['ask', 'explain'].includes(row.action) && row.reason !== 'material' && supportsScene(row.knowledgeId)
+            ? h(ScenePractice, { key: JSON.stringify([course.id, row.objectiveId, row.knowledgeId, preference.scene]),
+              t, skill: row.knowledgeId, scene: preference.scene }) : null,
           row.available ? button(selected ? 'open' : 'choose', () => choose(row), selected, ['catalogue', 'stale'].includes(message)) : null)
       }
       function entryView(entry) {
