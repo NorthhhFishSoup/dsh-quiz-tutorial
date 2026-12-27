@@ -205,11 +205,8 @@ matrices with KaTeX `bmatrix` and routes every matrix/label through the same ren
 
 ## Changelog
 
-### 1.3.0 (implemented, not released)
+### 1.3.0
 
-> This v1.3.0 implementation is **unreleased**: `package.json` still says `1.2.0`; nothing has
-> been pushed, merged or tagged. Update the version and release artifacts only with explicit
-> authorization.
 
 Cognitive diagnosis and question-variant generation (no new Host route/tool/skill/runtime
 dependency; the three routes, three tools and one skill stay unchanged):

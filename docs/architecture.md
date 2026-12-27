@@ -1,8 +1,6 @@
 # Architecture: Learning Core and the Quiz module
 
-This document describes the **implemented** v1.3.0 architecture (unreleased;
-`package.json` still says `1.2.0` because no release/version change was
-authorized) and the **planned** path to DSH Teacher. The package, plugin
+This document describes the **released** v1.3.0 architecture and the **planned** path to DSH Teacher. The package, plugin
 identity and storage keys are unchanged by this architectural step.
 
 ## Status at a glance
