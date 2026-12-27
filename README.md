@@ -14,7 +14,18 @@ Agent 出题。
 </p>
 <p align="center"><sub>用 <code>/skill dsh-quiz</code> 生成的「K-means 与 GMM 专项」题集；右侧是逐题手算解析。</sub></p>
 
+## DSH Teacher 工作台（开发分支，未发布）
+
+打开侧栏 **DSH Teacher**，可以创建课程，按学科自动归入旧题集，查看独立练习建议、按行查阅讲义原文，或做 FIFO 与 LRU 页置换实验。点「全部题集」可继续使用原刷题场。旧题集、历史键、工具和技能名保持不变。
+
+[工作台与回滚说明](docs/teacher.md) · [课程和材料授权](docs/course-files.md) · [工作台截图](docs/screenshots/teacher.png)
+
 ## 功能
+
+- **知识地图（v1.7.0，未发布）**　为题集添加可选先修关系，在学习记录中搜索知识点、查看前后关系或练习先修题。老题集无需改写。[查看标注示例](docs/knowledge-graph.md)
+- **题目质量复盘（v1.6.0，未发布）**　答题后可标记歧义、题意不清或答案疑问，也可撤销。学习记录按题目版本区分反馈和重复误选。[查看规则与限制](docs/item-quality.md)
+- **推荐下一题（v1.5.0，未发布）**：答题后点击「推荐下一题」，或打开「学习记录」。可以切换学科、查看推荐理由或换一道题。推荐从现有题集中选取，手动翻题和错题重练保持原样。[查看规则和示例](docs/adaptive-selection.md)
+- **知识状态与间隔复习（v1.4.0，未发布）**：在学习看板按到期状态筛选知识点，勾选最多 5 项，复制复习请求给 `/skill dsh-quiz`。新题请标注稳定的 `knowledgeIds`。估计来自本机保留历史，使用未经校准的 BKT 假设，不能证明掌握。参见[计算示例与限制](docs/student-model.md)。
 
 - **题集**：左侧按 `subject` 自动分组为可展开/收起的课程文件夹（计网、机器学习…），空 `subject` 进「未分类」；题集由 `/skill dsh-quiz` 或 `quiz_save_deck` 按当前复习内容生成，支持任意学科。
 - **题目 + 解析**：矩阵输入、2–6 个选项，支持单选与多选；作答后右侧展开正确答案、用到的公式、
@@ -59,7 +70,7 @@ dsh plugin --profile web add github:xiaobin118/dsh-quiz-tutorial
 > 避免两个 bundle 注册同一个 `quiz` 面板。
 
 装好后重启一次 `dsh web`（Host 侧的路由与技能不会热加载），刷新浏览器页面。
-打开左侧栏的 **刷题场**。
+已发布的旧版本从侧栏 **刷题场** 进入。此开发分支从 **DSH Teacher → 全部题集** 进入。
 
 > 如果是从仓库本地开发安装（`plugin_manager install_bundle` / 旧 `dsh-quiz` 包），
 > 先移除旧 bundle 再装这个包，避免两个 bundle 注册同一个 `quiz` 面板。
@@ -179,7 +190,10 @@ dsh plugin --profile web add github:xiaobin118/dsh-quiz-tutorial
   运行时只从同源 `/dsh-quiz/mermaid.min.js` 加载；插件不发外部请求、不读凭据、不做遥测。
 
 ```
-index.js          Host：/dsh-quiz/decks 与 /dsh-quiz/mermaid.min.js 路由、三个 quiz_* 工具、技能注册
+index.js             Teacher 入口与课程路由
+modules/registry.js  静态模块注册表
+modules/quiz/host.js Quiz 题集、工具和技能
+shared/host/         课程、材料、存储与请求校验
 client.js         Web UI 的构建产物（DSH 只加载这一个文件，勿手改）
 client/src/       Web UI 源码，按职责拆分：
                   base·locale·styles·text·math·mermaid·state（宿主无关）
@@ -210,8 +224,10 @@ npm test                      # node --test（无依赖、无网络）
 
 ## 更新日志
 
-### 1.3.0
+### 1.3.0（实现完成，尚未发布）
 
+> 本节的 v1.3.0 实现尚未发布：`package.json` 版本仍是 `1.2.0`，未推送、未合并、未打 tag。
+> 仅当明确授权发布时才更新版本与发布产物。
 
 认知诊断与变式题生成（不新增 Host 路由/工具/技能/运行时依赖；三条路由、三个工具、一个技能保持不变）：
 

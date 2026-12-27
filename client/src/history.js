@@ -13,7 +13,8 @@
  * with `eventSchemaVersion: 2` marking a version-2 projection. A legacy schema-1
  * `{schemaVersion: 1, attempts: [...]}` value is read as quiz events in memory
  * and is only converted on the first write, after its exact raw string has been
- * copied to the backup key. Reads never write.
+ * copied to the backup key. Reads never write. Independent quiz.quality v1
+ * events share this store but are never projected into attempts.
  *
  * Everything here is plain top-level script code (the build concatenates it
  * into one classic bundle): no imports/exports, no TextEncoder/BigInt/crypto
@@ -26,6 +27,7 @@
  * canonicalQuestionForVersion, questionVersion, createAttemptId,
  * misconceptionEvidence, misconceptionSnapshots, buildLearningAttempt,
  * normalizeAttempt, toQuizAttemptEvent, quizAttemptFromEvent, attemptsFromEvents,
+ * qualityFeedbackFromEvent, appendQualityFeedback,
  * emptyHistory,
  * parseHistory, serializeHistory, getHistoryStorage, readHistory, appendAttempt,
  * clearLearningHistory, purgeDeckHistory, subscribeHistory,
@@ -41,6 +43,9 @@ const HISTORY_STORE_SCHEMA_VERSION = LEARNING_STORE_SCHEMA_VERSION
 const QUIZ_EVENT_SOURCE = 'quiz'
 const QUIZ_EVENT_TYPE = 'quiz.attempt'
 const QUIZ_EVENT_SCHEMA_VERSION = 2
+const QUIZ_QUALITY_TYPE = 'quiz.quality'
+const QUIZ_QUALITY_RATINGS = Object.freeze(['clear', 'unclear', 'incorrect', 'ambiguous', 'reset'])
+const HISTORY_QUALITY_PAYLOAD_KEYS = ['deckId', 'questionId', 'questionVersion', 'rating']
 const QUIZ_VARIANT_TYPES = Object.freeze(['original', 'parameter', 'structural', 'counterexample', 'inverse', 'transfer'])
 const QUIZ_DIAGNOSIS_CATEGORIES = Object.freeze(['definition', 'condition', 'concept', 'strategy', 'calculation', 'counterexample', 'transfer'])
 const CONFIDENCE_LEVELS = Object.freeze([1, 2, 3, 4])
@@ -49,6 +54,8 @@ const HISTORY_QUESTION_VERSION_PATTERN = /^qfv1:[0-9a-f]{16}$/
 const HISTORY_STABLE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,79}$/
 const HISTORY_DECK_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
 const HISTORY_CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+// Match Host bounded() for authored fields, including legacy IDs containing LF.
+const HISTORY_AUTHORING_CONTROL_CHARS = /[\u0000-\u0009\u000b-\u001f]/
 const HISTORY_ID_MAX = 128
 
 /* Exact quiz-event shape.  Both the envelope and the payload are closed: an
@@ -847,6 +854,46 @@ function quizAttemptFromEvent(event) {
   return attempt
 }
 
+/** A known feedback candidate may still have an invalid payload. */
+function historyQualityCandidate(validation) {
+  return validation !== null && validation.kind === 'v1'
+    && validation.source === QUIZ_EVENT_SOURCE && validation.type === QUIZ_QUALITY_TYPE
+}
+
+/** Feedback is a separate observation. Never infer grading or an attempt from it. */
+function qualityFeedbackFromEvent(event) {
+  if (event?.type !== QUIZ_QUALITY_TYPE || event.source !== QUIZ_EVENT_SOURCE) return null
+  const validation = validateLearningEnvelope(event)
+  if (!historyQualityCandidate(validation)
+    || !historyExactKeys(event, HISTORY_QUIZ_EVENT_KEYS)
+    || !historyExactKeys(event.payload, HISTORY_QUALITY_PAYLOAD_KEYS)) return null
+  const { id, timestamp, subject, knowledgeIds, payload } = event
+  const { deckId, questionId, questionVersion, rating } = payload
+  if (id !== validation.id || HISTORY_CONTROL_CHARS.test(id)
+    || !Number.isSafeInteger(timestamp) || timestamp < 0 || learningCoreUtcDate(timestamp) === null
+    || subject !== subject.trim() || subject.length > 60 || HISTORY_AUTHORING_CONTROL_CHARS.test(subject)
+    || knowledgeIds.length > 20 || !historyJsonEqual(knowledgeIds, normalizeLearningKnowledgeIds(knowledgeIds))
+    || knowledgeIds.some(key => key.length > 80 || HISTORY_AUTHORING_CONTROL_CHARS.test(key))
+    || typeof deckId !== 'string' || !HISTORY_DECK_ID_PATTERN.test(deckId)
+    || typeof questionId !== 'string' || !questionId || questionId !== questionId.trim()
+    || questionId.length > 64 || HISTORY_AUTHORING_CONTROL_CHARS.test(questionId)
+    || typeof questionVersion !== 'string' || !HISTORY_QUESTION_VERSION_PATTERN.test(questionVersion)
+    || !QUIZ_QUALITY_RATINGS.includes(rating)) return null
+  return { id, timestamp, subject, knowledgeIds: knowledgeIds.slice(), ...payload }
+}
+
+function appendQualityFeedback(input, options = {}) {
+  const { deck, question, rating, id = createAttemptId(), timestamp = Date.now() } = historyObject(input) || {}
+  const event = {
+    id, schemaVersion: 1, source: QUIZ_EVENT_SOURCE, type: QUIZ_QUALITY_TYPE, timestamp,
+    subject: historyTrimmed(deck?.subject),
+    knowledgeIds: normalizeLearningKnowledgeIds(question?.knowledgeIds),
+    payload: { deckId: deck?.id, questionId: question?.id, questionVersion: questionVersion(question), rating },
+  }
+  if (qualityFeedbackFromEvent(event) === null) return { ok: false, code: 'invalid-feedback' }
+  return historyAppendEvent(event, options)
+}
+
 /** Flat-attempt projection of a retained event list, in event order. */
 function attemptsFromEvents(events) {
   const attempts = []
@@ -895,6 +942,9 @@ function historyClassifyEvents(candidates) {
         events.push(canonical)
         attempts.push(attempt)
       }
+    } else if (historyQualityCandidate(validation)) {
+      if (qualityFeedbackFromEvent(candidate) === null) invalidQuizEvents++
+      events.push(candidate)
     } else {
       unrecognizedEvents += 1
       events.push(candidate)
@@ -1193,14 +1243,14 @@ function historyWriteBackup(storage, raw) {
 }
 
 /**
- * True when an event is a known quiz (v1 or v2) candidate whose readable
+ * True when an event is a known quiz attempt or feedback candidate whose readable
  * payload `deckId` matches exactly.  Unknown/future events never match;
  * quarantined quiz events still do (that is how a deck deletion removes them).
  */
 function historyQuizEventMatchesDeck(event, wantedDeck) {
   if (wantedDeck === '') return false
   const validation = validateLearningEnvelope(event)
-  if (validation === null || historyQuizCandidateVersion(validation) === 0) return false
+  if (historyQuizCandidateVersion(validation) === 0 && !historyQualityCandidate(validation)) return false
   const payload = historyObject(validation.event.payload)
   if (payload === null) return false
   const eventDeckId = historyTrimmed(payload.deckId)
@@ -1209,43 +1259,38 @@ function historyQuizEventMatchesDeck(event, wantedDeck) {
 
 /**
  * Apply the count and UTF-8 byte caps to a candidate retained-event list.
- * Only valid quiz attempts are prunable, oldest first, and the protected
- * newest quiz event is never removed.  Unknown/future/invalid quiz events are
- * opaque: they count toward the caps but are never pruned.  A list that cannot
- * fit without touching them fails as too-large (no write).
+ * Evict valid feedback before attempts, oldest first within each kind.
+ * Feedback writes may never evict attempts. The protected event and opaque
+ * records count toward the caps but are never pruned.
  *
  * @returns {{ok:true, events:Object[], serialized:string, prunedByCount:number, prunedByBytes:number}|{ok:false}}
  */
-function historyFitEvents(events, protectedEvent, maxAttempts, maxBytes) {
-  const list = events.slice()
-  const quizFlags = list.map((event) => quizAttemptFromEvent(event) !== null)
-  let prunedByCount = 0
-  let prunedByBytes = 0
-  const removableIndex = () => {
-    for (let index = 0; index < list.length; index += 1) {
-      if (list[index] === protectedEvent) continue
-      if (quizFlags[index]) return index
-    }
-    return -1
+function historyFitEvents(events, protectedEvent, maxAttempts, maxBytes, feedbackWrite) {
+  const serialized = serializeLearningStore(events)
+  let bytes = utf8ByteLength(serialized)
+  const prunedByCount = Math.max(0, events.length - maxAttempts)
+  if (!prunedByCount && bytes <= maxBytes) {
+    return { ok: true, events, serialized, prunedByCount, prunedByBytes: 0 }
   }
-  while (list.length > maxAttempts) {
-    const index = removableIndex()
-    if (index < 0) return { ok: false }
-    list.splice(index, 1)
-    quizFlags.splice(index, 1)
-    prunedByCount += 1
+  const feedback = []
+  const attempts = []
+  for (const event of events) {
+    if (event === protectedEvent) continue
+    if (qualityFeedbackFromEvent(event)) feedback.push(event)
+    else if (!feedbackWrite && quizAttemptFromEvent(event)) attempts.push(event)
   }
-  let serialized = serializeLearningStore(list)
-  while (utf8ByteLength(serialized) > maxBytes) {
-    const index = removableIndex()
-    if (index < 0) return { ok: false }
-    list.splice(index, 1)
-    quizFlags.splice(index, 1)
-    prunedByBytes += 1
-    serialized = serializeLearningStore(list)
+  const removed = new Set()
+  for (const event of feedback.concat(attempts)) {
+    if (removed.size >= prunedByCount && bytes <= maxBytes) break
+    // Compact JSON: remove the envelope and one comma if another item remains.
+    removed.add(event)
+    bytes -= utf8ByteLength(JSON.stringify(event)) + (removed.size < events.length ? 1 : 0)
   }
-  if (list.length > maxAttempts || utf8ByteLength(serialized) > maxBytes) return { ok: false }
-  return { ok: true, events: list, serialized, prunedByCount, prunedByBytes }
+  if (removed.size < prunedByCount || bytes > maxBytes) return { ok: false }
+  const list = events.filter(event => !removed.has(event))
+  const fitted = serializeLearningStore(list)
+  if (utf8ByteLength(fitted) > maxBytes) return { ok: false }
+  return { ok: true, events: list, serialized: fitted, prunedByCount, prunedByBytes: removed.size - prunedByCount }
 }
 
 /**
@@ -1281,17 +1326,19 @@ function historyQuotaRetryEvents(events) {
 }
 
 /**
- * Append one validated attempt.  A corrupt/partial store is backed up first;
+ * Append one validated event. A corrupt/partial store is backed up first;
  * a newer schema is never overwritten; a clean legacy schema-1 store is backed
  * up and migrated to schema 2 only when this write actually changes it.  The
- * count/byte caps prune only valid quiz attempts (never opaque events or the
- * protected newest quiz attempt), and quota pressure retries once with all
- * opaque events plus the newest half of the quiz attempts.  Set-item failures
- * leave the previous value untouched.
+ * count/byte caps and quota recovery always prefer removing feedback.
  */
 function appendAttempt(attempt, options = {}) {
-  const normalized = normalizeAttempt(attempt)
-  if (normalized === null) return { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
+  const event = toQuizAttemptEvent(attempt)
+  if (event === null) return { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
+  return historyAppendEvent(event, options)
+}
+
+function historyAppendEvent(newEvent, options) {
+  const feedbackWrite = newEvent.type === QUIZ_QUALITY_TYPE
   const opts = historyObject(options) || {}
   const details = opts.details === true
   const storage = historyOwn(opts, 'storage') ? opts.storage : getHistoryStorage()
@@ -1310,9 +1357,7 @@ function appendAttempt(attempt, options = {}) {
   const partial = corrupt || current.dropped > 0 || current.duplicates > 0
   const legacy = current.legacy === true
   const baseEvents = corrupt ? [] : current.events
-  const newEvent = toQuizAttemptEvent(normalized)
-  if (newEvent === null) return { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
-  const duplicate = baseEvents.some((event) => historyEventId(event) === normalized.id)
+  const duplicate = baseEvents.some((event) => historyEventId(event) === newEvent.id)
 
   // A clean duplicate is a no-op: no write, no backup, no migration and no
   // re-pruning.  A duplicate found in a corrupt/partial store still gets the
@@ -1320,6 +1365,7 @@ function appendAttempt(attempt, options = {}) {
   if (duplicate && !partial) {
     return {
       ok: true, duplicate: true, attempts: current.attempts, pruned: 0, backup: false, recovered: false, quotaRetry: false,
+      ...(feedbackWrite || details ? { events: current.events } : {}),
       ...(details ? { prunedBy: { count: 0, bytes: 0, quota: 0 } } : {}),
     }
   }
@@ -1338,7 +1384,7 @@ function appendAttempt(attempt, options = {}) {
 
   const events = duplicate ? baseEvents.slice() : [...baseEvents, newEvent]
   const protectedEvent = duplicate ? historyLastValidQuizEvent(baseEvents) : newEvent
-  const fitted = historyFitEvents(events, protectedEvent, maxAttempts, maxBytes)
+  const fitted = historyFitEvents(events, protectedEvent, maxAttempts, maxBytes, feedbackWrite)
   if (!fitted.ok) return { ok: false, code: 'too-large' }
 
   // Clean legacy migration: copy the exact legacy raw value only once this
@@ -1358,6 +1404,7 @@ function appendAttempt(attempt, options = {}) {
   const successResult = (finalEvents, pruned, quotaRetry, prunedByQuota) => ({
     ok: true,
     attempts: attemptsFromEvents(finalEvents),
+    ...(feedbackWrite || details ? { events: finalEvents } : {}),
     pruned,
     duplicate,
     backup,
@@ -1372,8 +1419,22 @@ function appendAttempt(attempt, options = {}) {
   try {
     storage.setItem(HISTORY_KEY, fitted.serialized)
   } catch (error) {
-    // A transient storage failure is no reason to discard half the history.
-    const retry = historyIsQuotaError(error) ? historyQuotaRetryEvents(fitted.events) : null
+    // Retry without older feedback before falling back to the original
+    // attempt-only quota policy. Never discard an attempt to write feedback.
+    let remaining = fitted.events
+    if (historyIsQuotaError(error)) {
+      remaining = fitted.events.filter(event => event === protectedEvent || !qualityFeedbackFromEvent(event))
+      if (remaining.length < fitted.events.length) {
+        try {
+          storage.setItem(HISTORY_KEY, serializeLearningStore(remaining))
+          const removed = fitted.events.length - remaining.length
+          return successResult(remaining, prunedBeforeWrite + removed, true, removed)
+        } catch (retryError) {
+          error = retryError
+        }
+      }
+    }
+    const retry = !feedbackWrite && historyIsQuotaError(error) ? historyQuotaRetryEvents(remaining) : null
     if (retry !== null) {
       try {
         storage.setItem(HISTORY_KEY, serializeLearningStore(retry.events))
@@ -1384,7 +1445,8 @@ function appendAttempt(attempt, options = {}) {
           error: historyErrorText(retryError, 'storage'),
         }
       }
-      return successResult(retry.events, prunedBeforeWrite + retry.prunedByQuota, true, retry.prunedByQuota)
+      const removed = fitted.events.length - retry.events.length
+      return successResult(retry.events, prunedBeforeWrite + removed, true, removed)
     }
     return {
       ok: false,
@@ -1433,13 +1495,15 @@ function clearLearningHistory(storage = getHistoryStorage()) {
     if (current.status === 'unsupported') return { ok: false, code: 'unsupported-version' }
   }
   try {
+    // Storage has no multi-key transaction. If deleting the backup fails,
+    // leave the active history intact and consistent with the visible page.
     if (typeof storage.removeItem === 'function') {
-      storage.removeItem(HISTORY_KEY)
       storage.removeItem(HISTORY_BACKUP_KEY)
+      storage.removeItem(HISTORY_KEY)
       return { ok: true }
     }
-    storage.setItem(HISTORY_KEY, '')
     storage.setItem(HISTORY_BACKUP_KEY, '')
+    storage.setItem(HISTORY_KEY, '')
     return { ok: true }
   } catch {
     return { ok: false, code: 'storage' }
@@ -1449,14 +1513,15 @@ function clearLearningHistory(storage = getHistoryStorage()) {
 /**
  * Remove exactly one deck's quiz attempts from the latest stored value.
  * Called by the page only after the backend deletion succeeded.  Only known
- * `quiz.attempt` v1/v2 events with a readable matching payload `deckId` are
+ * `quiz.attempt` v1/v2 and `quiz.quality` v1 events with a readable matching payload `deckId` are
  * removed (valid or quarantined); unknown/future events are never touched.
  * A corrupt/partial store is backed up and rewritten.  A clean legacy store is
  * backed up and migrated to schema 2 only when something is actually removed;
  * a no-op purge leaves a legacy store in place.  A newer schema is never
  * overwritten.
  */
-function purgeDeckHistory(deckId, storage = getHistoryStorage()) {
+function purgeDeckHistory(deckId, storage = getHistoryStorage(), options = {}) {
+  const details = options?.details === true
   const current = readHistory(storage)
   if (current.status === 'unavailable') return { ok: false, code: 'unavailable' }
   if (current.status === 'unsupported') return { ok: false, code: 'unsupported-version' }
@@ -1489,7 +1554,10 @@ function purgeDeckHistory(deckId, storage = getHistoryStorage()) {
 
   const mustWrite = partial || removed > 0
   if (!mustWrite) {
-    return { ok: true, attempts: current.attempts, removed: 0, backup: false, recovered: false }
+    return {
+      ok: true, attempts: current.attempts, removed: 0, backup: false, recovered: false,
+      ...(details ? { events: current.events } : {}),
+    }
   }
 
   // Clean legacy removal: back up the exact legacy value before migrating.
@@ -1511,6 +1579,7 @@ function purgeDeckHistory(deckId, storage = getHistoryStorage()) {
   return {
     ok: true,
     attempts: attemptsFromEvents(nextEvents),
+    ...(details ? { events: nextEvents } : {}),
     removed,
     backup,
     recovered,

@@ -1,5 +1,5 @@
 /**
- * v1.3.0 release guards.
+ * v1.3.0 learning-history release guards.
  *
  * These are deliberately package-level checks: the release version, the
  * generated bundle staying in sync with `client/src`, no new host surface or
@@ -32,7 +32,7 @@ test('package version is 1.3.0 and client.js is in sync with client/src', () => 
 
   // Every source module must be listed in the build script (no orphan module
   // silently left out of the shipped bundle).
-  const buildScript = read('tools/build_client.mjs')
+  const buildScript = read('tools/build_client.mjs') + read('modules/registry.js')
   const modules = readdirSync(join(ROOT, 'client', 'src')).filter((name) => name.endsWith('.js'))
   for (const name of modules) {
     assert.ok(buildScript.includes(`'${name}'`), `tools/build_client.mjs must list client/src/${name}`)
@@ -69,7 +69,7 @@ test('no new runtime dependencies were added', () => {
   assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), ['mermaid'], 'only the vendored mermaid build needs a dev dependency')
 })
 
-test('no new host route or tool was added (3 routes, 3 tools, 1 skill)', () => {
+test('Teacher preserves Quiz endpoints and tools and exposes no learning history routes', () => {
   const dirs = tempDirs()
   try {
     const stub = stubContext()
@@ -79,6 +79,9 @@ test('no new host route or tool was added (3 routes, 3 tools, 1 skill)', () => {
       '/dsh-quiz/decks',
       '/dsh-quiz/decks/delete',
       '/dsh-quiz/mermaid.min.js',
+      '/dsh-teacher/notes/citation',
+      '/dsh-teacher/courses',
+      '/dsh-teacher/courses/create',
     ])
     assert.deepEqual(stub.tools.map((tool) => tool.name), ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'])
     assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz'])

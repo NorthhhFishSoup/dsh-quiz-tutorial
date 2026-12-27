@@ -71,6 +71,8 @@ function createUiHarness({
   memory = memoryStorage(),
   readyDecks = undefined,
   navigator = undefined,
+  useEffect = () => {},
+  onStateChange = () => {},
 } = {}) {
   const source = readFileSync(join(ROOT, 'client.js'), 'utf8')
   const fetchCalls = []
@@ -122,7 +124,7 @@ function createUiHarness({
     createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
     Fragment: 'Fragment',
     useCallback: (fn) => fn,
-    useEffect() {},
+    useEffect,
     useLayoutEffect() {},
     useMemo: (fn) => fn(),
     useReducer(reducer, initial, init) {
@@ -156,6 +158,7 @@ function createUiHarness({
       }
       return [store.slots[index], (next) => {
         store.slots[index] = typeof next === 'function' ? next(store.slots[index]) : next
+        onStateChange()
       }]
     },
     useSyncExternalStore: (subscribe, snapshot) => snapshot(),
@@ -850,4 +853,321 @@ test('late clipboard failures cannot replace newer feedback or restore a cleared
   pending[2].reject(new Error('after clear'))
   await Promise.resolve()
   assert.equal(collectElements(render(), node => node.type === 'pre').length, 0)
+})
+
+/* ---------------------------------------------- long-term review (v1.4) */
+
+function reviewSection(harness, props) {
+  const element = findComponent(harness.renderDashboard(props), 'LearningReview')[0]
+  assert.ok(element)
+  return harness.renderKeyed('LearningReview', () => element.type(element.props))
+}
+
+test('review list stays independent of period, copies selected skills and expires stale previews', () => {
+  const data = prepareData()
+  const props = { attempts: data.attempts, decks: [data.liveDeck] }
+  for (const language of ['zh', 'en']) {
+    const writes = []
+    const harness = createUiHarness({ language, navigator: language === 'en' ? makeNavigator(writes) : undefined })
+    const { t } = harness
+    const render = () => reviewSection(harness, props)
+    const boxes = () => collectElements(render(), node => node.props?.type === 'checkbox')
+    const copy = () => findButton(render(), t('review.copy'))
+    const initial = render()
+    assert.equal(hasRawHtmlProp(initial), false)
+    for (const key of ['dashboardTitle', 'limits', 'estimate', 'independent', 'last', 'success',
+      'overdue', 'due', 'upcoming', 'diagnostic']) {
+      assert.ok(textContent(initial).includes(t('review.' + key)), key)
+    }
+    assert.ok(boxes().length > 0)
+    assert.equal(copy().props.disabled, true)
+    boxes()[0].props.onChange()
+    const selected = boxes().filter(box => box.props.checked)
+    assert.equal(selected.length, 1)
+    findButton(harness.renderDashboard(props), t('analytics.period.7d')).props.onClick()
+    assert.equal(boxes()[0].props.checked, true)
+    copy().props.onClick()
+    const tree = render()
+    const previews = collectElements(tree, node => node.type === 'pre')
+    const success = language === 'en'
+    assert.ok(textContent(tree).includes(t(success ? 'review.copied' : 'review.failed')))
+    assert.equal(previews.length, success ? 0 : 1)
+    const request = success ? writes[0] : textContent(previews[0])
+    assert.equal(request.match(/"knowledgeIds"/g).length, 1)
+    assert.doesNotMatch(request, /nb-vm-|nb-sem-|缺页处理完成后必须做什么/)
+    findButton(tree, t('review.clear')).props.onClick()
+    assert.equal(copy().props.disabled, true)
+    assert.equal(collectElements(render(), node => node.type === 'pre').length, 0)
+    assert.deepEqual(harness.memory.stats, { reads: 0, writes: 0, removes: 0 })
+    assert.equal(harness.fetchCalls.length, 0)
+  }
+})
+
+test('review pagination handles untagged and ambiguous attempts without pretending to know mastery', () => {
+  const { client, liveDeck } = prepareData()
+  const harness = createUiHarness({ language: 'en' })
+  const { t } = harness
+  const make = (knowledgeIds, n) => buildAttempt(client, {
+    id: 'new-' + n, deck: liveDeck, question: sampleQuestion({ id: 'q-' + n, knowledgeIds }),
+    selected: [0], submittedAt: T + n,
+  })
+  const props = { attempts: [make([], 0)], decks: [liveDeck] }
+  const render = () => reviewSection(harness, props)
+  assert.ok(textContent(render()).includes(t('review.noIds')))
+  props.attempts = [make(Array.from({ length: 7 }, (_, i) => 'skill.' + i), 1)]
+  const initial = render()
+  assert.ok(textContent(initial).includes(t('review.multi')))
+  assert.ok(textContent(initial).includes(t('review.unknown')))
+  assert.doesNotMatch(textContent(initial), /50%/)
+  const boxes = () => collectElements(render(), node => node.props?.type === 'checkbox')
+  assert.equal(boxes().length, 5)
+  for (let i = 0; i < 5; i++) boxes()[i].props.onChange()
+  findButton(render(), t('review.more')).props.onClick()
+  assert.equal(boxes().length, 2)
+  assert.ok(boxes().every(box => box.props.disabled))
+  findButton(render(), t('review.due')).props.onClick()
+  assert.ok(textContent(render()).includes(t('review.empty')))
+  findButton(render(), t('review.diagnostic')).props.onClick()
+  assert.equal(boxes().length, 5)
+  props.attempts = [make(['skill.0'], 2)]
+  assert.equal(boxes()[0]?.props.checked ?? false, false)
+  assert.equal(findButton(render(), t('review.copy')).props.disabled, true)
+})
+
+test('dashboard refreshes on future evidence, due and overdue boundaries and refocus, cleaning up timers', () => {
+  const effects = []
+  let changes = 0
+  const harness = createUiHarness({
+    useEffect: fn => effects.push(fn),
+    onStateChange: () => { changes++ },
+  })
+  const day = 86400000
+  const observedAt = T + 30 * day
+  const { client, liveDeck } = prepareData()
+  const attempt = buildAttempt(client, {
+    id: 'later', deck: liveDeck, question: sampleQuestion({ knowledgeIds: ['os.vm'] }),
+    selected: [0], submittedAt: observedAt,
+  })
+  const props = { attempts: [attempt], decks: [liveDeck] }
+  const browser = harness.run('window')
+  let now = T
+  let timer = null
+  let focus = null
+  browser.now = () => now
+  harness.run('Date.now = window.now')
+  browser.setTimeout = (fn, delay) => {
+    assert.equal(timer, null)
+    timer = { fn, delay }
+    return 0
+  }
+  browser.clearTimeout = id => {
+    assert.equal(id, 0)
+    timer = null
+  }
+  browser.addEventListener = (type, fn) => {
+    assert.equal(type, 'focus')
+    assert.equal(focus, null)
+    focus = fn
+  }
+  browser.removeEventListener = (type, fn) => {
+    assert.equal(type, 'focus')
+    assert.equal(focus, fn)
+    focus = null
+  }
+  let cleanups = []
+  function cleanup() {
+    for (const fn of cleanups) fn()
+    assert.equal(timer, null)
+    assert.equal(focus, null)
+  }
+  function render() {
+    cleanup()
+    const dashboard = harness.renderDashboard(props)
+    cleanups = effects.splice(0).map(effect => effect()).filter(fn => typeof fn === 'function')
+    changes = 0
+    return findComponent(dashboard, 'LearningReview')[0].props.student.rows[0]?.status
+  }
+  assert.equal(render(), undefined)
+  assert.equal(timer.delay, 2147483647, 'do not overflow the browser timeout')
+  now += timer.delay
+  timer.fn()
+  assert.equal(changes, 1)
+  assert.equal(render(), undefined)
+  assert.equal(timer.delay, observedAt - now)
+  now = observedAt
+  timer.fn()
+  assert.equal(changes, 1)
+  assert.equal(render(), 'upcoming')
+  assert.equal(timer.delay, day)
+  now += day
+  timer.fn()
+  assert.equal(changes, 1)
+  assert.equal(render(), 'due')
+  assert.equal(timer.delay, day)
+  now += 3 * day
+  focus()
+  assert.equal(changes, 1, 'recover after a suspended tab missed its timer')
+  assert.equal(render(), 'overdue')
+  assert.equal(timer, null)
+  cleanup()
+})
+
+/* ---------------------------------------------- adaptive suggestions (v1.5) */
+
+function recommendationCard(harness, props) {
+  const [card] = findComponent(harness.renderDashboard(props), 'LearningRecommendation')
+  assert.ok(card, 'the dashboard has a recommendation slot even with no history')
+  return () => harness.renderKeyed('suggestion:' + card.props.key, () => card.type(card.props))
+}
+
+test('cold-start suggestions skip saved and exposed questions, rotate locally and open the chosen question', () => {
+  const deck = sampleDeck({
+    id: 'practice', title: '<img src=x> OS',
+    questions: Array.from({ length: 6 }, (_, i) => sampleQuestion({
+      id: 'question-' + i,
+      knowledgeIds: ['os.skill.' + i],
+      prompt: 'private prompt',
+    })),
+  })
+  for (const language of ['zh', 'en']) {
+    const harness = createUiHarness({ language })
+    const { t } = harness
+    const opened = []
+    const props = {
+      attempts: [], decks: [deck], answers: { practice: { 'question-0': 0 } },
+      excludedKeys: new Set([JSON.stringify(['practice', 'question-1'])]),
+      onOpenQuestion: (...pair) => opened.push(pair),
+    }
+    const render = recommendationCard(harness, props)
+    assert.notEqual(t('review.title'), t('review.dashboardTitle'), 'mistake review keeps its own heading')
+    for (const n of [3, 4, 5, 3]) {
+      const tree = render()
+      const text = textContent(tree)
+      assert.ok(text.includes(t('recommend.question', { n })))
+      assert.ok(text.includes('os.skill.' + (n - 1)))
+      assert.ok(text.includes(t('recommend.general')))
+      assert.ok(text.includes(t('recommend.reason.new')))
+      assert.ok(text.includes(t('recommend.noGain')))
+      assert.ok(text.includes(t('recommend.limits')))
+      assert.equal(hasRawHtmlProp(tree), false)
+      assert.ok(mathTexts(tree).includes(deck.title))
+      assert.doesNotMatch(text, /private prompt|always-converges/)
+      assert.equal(collectElements(tree, node => node.type === 'summary').length, 1)
+      const rotate = findButton(tree, t('recommend.another'))
+      assert.equal(rotate.props.type, 'button')
+      rotate.props.onClick()
+    }
+    assert.deepEqual(opened, [])
+    findButton(render(), t('recommend.start')).props.onClick()
+    assert.deepEqual(opened, [['practice', 'question-3']])
+    assert.deepEqual(harness.memory.stats, { reads: 0, writes: 0, removes: 0 })
+    assert.equal(harness.fetchCalls.length, 0)
+    const empty = recommendationCard(harness, { ...props, decks: [] })()
+    assert.ok(textContent(empty).includes(t('recommend.manual')))
+    assert.equal(findButton(empty, t('recommend.start')), undefined)
+  }
+})
+
+test('a targeted recommendation explains gain without disclosing the misconception or solution', () => {
+  const harness = createUiHarness()
+  const { t } = harness
+  const skill = 'gd.convergence'
+  const original = sampleQuestion({ id: 'source', knowledgeIds: [skill] })
+  const target = sampleQuestion({
+    id: 'fresh', knowledgeIds: [skill], verificationTargets: ['always-converges'],
+    prompt: 'sensitive prompt', formula: 'sensitive formula',
+  })
+  const deck = sampleDeck({ questions: [original, target] })
+  const attempt = buildAttempt(harness, {
+    id: 'mistake', deck, question: original, selected: [1], submittedAt: T,
+  })
+  const props = { attempts: [attempt], decks: [deck], onOpenQuestion() {} }
+  const tree = recommendationCard(harness, props)()
+  const text = textContent(tree)
+  assert.ok(text.includes(t('recommend.targeted')))
+  assert.ok(text.includes(t('recommend.reason.failure')))
+  assert.match(text, /信息增益约 \d+\.\d{2} 比特/)
+  assert.doesNotMatch(JSON.stringify(tree), /always-converges|sensitive|误以为必然收敛/)
+  assert.equal(findButton(tree, t('recommend.another')), undefined)
+  const exhausted = recommendationCard(harness, { ...props, answers: { [deck.id]: { fresh: 0 } } })()
+  assert.ok(textContent(exhausted).includes(t('recommend.request')))
+})
+
+test('QuizPage starts the fresh suggestion across decks without reusing a notebook mistake or writing history', () => {
+  const { events } = prepareData()
+  const memory = seedNotebookMemory(events)
+  const before = memory.storage.getItem(HISTORY_KEY)
+  const previous = sampleDeck({
+    id: 'previous',
+    questions: [sampleQuestion({ id: 'saved', knowledgeIds: ['skill.a'] })],
+  })
+  const next = sampleDeck({
+    id: 'next',
+    questions: [
+      sampleQuestion({ id: 'mistake::old', knowledgeIds: ['skill.b'], prompt: 'old mistake' }),
+      sampleQuestion({ id: 'fresh', knowledgeIds: ['skill.c'], prompt: 'fresh independent task' }),
+    ],
+  })
+  memory.seed(PAGE_STATE_KEY, JSON.stringify({
+    v: 2, deckId: 'previous', qi: 0, tab: 'notes', view: 'analytics',
+    answers: { previous: { saved: 0 } },
+    mistakes: { 'next::mistake::old': { wrong: 1, lastAt: T, lastPick: 1 } },
+  }))
+  const harness = createUiHarness({ memory, readyDecks: [previous, next] })
+  const [dashboard] = findComponent(harness.renderPage(), 'LearningDashboard')
+  const card = recommendationCard(harness, dashboard.props)()
+  assert.ok(textContent(card).includes('skill.c'))
+  assert.equal(findButton(card, harness.t('recommend.another')), undefined)
+  findButton(card, harness.t('recommend.start')).props.onClick()
+  const practice = harness.renderPage()
+  assert.equal(findComponent(practice, 'LearningDashboard').length, 0)
+  assert.ok(mathTexts(practice).includes('fresh independent task'))
+  assert.equal(mathTexts(practice).includes('old mistake'), false)
+  assert.equal(findComponent(practice, 'ConfidencePicker')[0].props.disabled, false)
+  assert.equal(memory.storage.getItem(HISTORY_KEY), before)
+  assert.equal(memory.stats.writes, 0)
+  assert.equal(memory.stats.removes, 0)
+})
+
+test('subject selection keeps empty groups reachable, distinguishes uncategorized and falls back after removal', () => {
+  const make = (id, subject, skill) => sampleDeck({
+    id, subject, questions: [sampleQuestion({ id: 'q', knowledgeIds: [skill] })],
+  })
+  const os = make('os', '  OS  ', 'a.os')
+  const algebra = make('algebra', 'Algebra', 'b.math')
+  const uncategorized = make('misc', '', 'c.misc')
+  for (const language of ['zh', 'en']) {
+    const harness = createUiHarness({ language })
+    const { t } = harness
+    const props = { attempts: [], decks: [os, algebra, uncategorized], answers: { algebra: { q: 0 } } }
+    const render = () => harness.renderDashboard(props)
+    const select = () => collectElements(render(), node => node.type === 'select')[0]
+    function choose(label) {
+      const control = select()
+      const option = collectElements(control, node => node.type === 'option' && textContent(node) === label)[0]
+      assert.ok(option, label)
+      control.props.onChange({ target: { value: option.props.value } })
+    }
+    const card = () => recommendationCard(harness, props)()
+    assert.ok(textContent(render()).includes(t('recommend.subject')))
+    assert.equal(select().props.value, '')
+    assert.ok(textContent(card()).includes('a.os'))
+    choose(t('folder.uncategorized'))
+    assert.notEqual(select().props.value, '')
+    assert.ok(textContent(card()).includes('c.misc'))
+    assert.equal(findButton(card(), t('recommend.another')), undefined)
+    choose('Algebra')
+    assert.ok(textContent(card()).includes(t('recommend.manual')))
+    choose(t('recommend.all'))
+    assert.ok(findButton(card(), t('recommend.another')))
+    choose('OS')
+    props.decks = [uncategorized, algebra]
+    assert.equal(select().props.value, '', 'a removed subject cannot strand the user in an empty group')
+    assert.ok(textContent(card()).includes('c.misc'))
+    props.decks = [uncategorized]
+    assert.equal(select(), undefined)
+    assert.ok(textContent(card()).includes('c.misc'))
+    assert.equal(harness.memory.stats.writes, 0)
+    assert.equal(harness.fetchCalls.length, 0)
+  }
 })

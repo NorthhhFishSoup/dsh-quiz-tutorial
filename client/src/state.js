@@ -7,7 +7,7 @@
  * React state.
  *
  * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
- * toggleCollapsedFolder, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
@@ -65,6 +65,12 @@ function toggleCollapsedFolder(collapsed, key) {
     : [...current, normalized]
 }
 
+// IDs can coincide with inherited object properties.
+function storedQuizAnswer(answers, deckId, questionId) {
+  const state = answers && Object.hasOwn(answers, deckId) ? answers[deckId] : null
+  return state && Object.hasOwn(state, questionId) ? state[questionId] : undefined
+}
+
 function withoutDeckAnswers(answers, deckId) {
   const next = { ...answers }
   delete next[deckId]
@@ -79,6 +85,23 @@ function withoutDeckMistakes(mistakes, deckId) {
     next[key] = record
   }
   return next
+}
+
+// Progress writes must not replay another tab's old answers on navigation.
+// Rebase only the records edited since the last successful local write.
+// A simultaneous edit of the same record still follows last-writer-wins.
+function mergeProgressRecords(latest, previous, next, nested = false) {
+  const entries = new Map(Object.entries(latest ?? {}))
+  if (previous === next) return Object.fromEntries(entries)
+  const keys = new Set([...Object.keys(previous ?? {}), ...Object.keys(next ?? {})])
+  for (const key of keys) {
+    const before = previous && Object.hasOwn(previous, key) ? previous[key] : undefined
+    const after = next && Object.hasOwn(next, key) ? next[key] : undefined
+    if (before === after) continue
+    if (after === undefined) entries.delete(key)
+    else entries.set(key, nested ? mergeProgressRecords(entries.get(key), before, after) : after)
+  }
+  return Object.fromEntries(entries)
 }
 
 function readStored() {

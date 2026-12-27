@@ -10,6 +10,15 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
   <img src="docs/screenshots/quiz.png" alt="Quiz page with a K-means/GMM deck and its solution aside" width="960">
 </p>
 
+## DSH Teacher workspace (development branch, unreleased)
+
+Open **DSH Teacher** to organize existing decks into courses, follow local
+practice suggestions, read cited material and compare FIFO and LRU page
+replacement. **All decks** opens the original Quiz experience. The published
+package may still show the previous sidebar label.
+
+[Workspace and rollback](docs/teacher.md) · [Course files](docs/course-files.md) · [Screenshot](docs/screenshots/teacher.png)
+
 ## Install
 
 The package is published on npm:
@@ -31,6 +40,13 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
 (`dsh plugin --profile web remove dsh-quiz`) so two bundles do not claim the same `quiz` panel.
 
 ## What it does
+
+- **Knowledge map (v1.7.0, unreleased)** shows explicit prerequisites and follow-up skills, with optional practice from existing decks. [Authoring example](docs/knowledge-graph.md)
+- **Question quality review (v1.6.0, unreleased)** lets you rate a submitted question, remove that rating, and review repeated distractors for the current version. [Rules and limits](docs/item-quality.md)
+- **Recommended next question (v1.5.0, unreleased)**: open Learning or use the shortcut
+  after answering. Filter by subject, inspect the rationale and switch between suggestions
+  from your local decks. Manual navigation and mistake review remain available.
+  See [selection policy and examples](docs/adaptive-selection.md).
 
 - **Decks**: the sidebar groups decks into collapsible course folders by `subject` (Networks,
   Machine Learning, …); an empty subject lands in Uncategorized. Every deck is generated for the
@@ -78,6 +94,10 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
   needs_reassessment states, distinct questions/families and related questions; copy a structured
   variant-generation request per target to a DSH agent. States are local heuristic review hints,
   not scientific diagnosis or mastery; see [docs/cognitive-diagnosis.md](docs/cognitive-diagnosis.md).
+- **Knowledge estimates and spaced review (v1.4.0, unreleased)**: filter by review status,
+  select up to five knowledge IDs and copy a practice request to `/skill dsh-quiz`.
+  Estimates use retained local history and uncalibrated BKT assumptions. They cannot prove
+  mastery. See [policy and examples](docs/student-model.md).
 - **Learning summary**: copy an aggregated Markdown summary from the dashboard and paste it back
   to the DSH agent for a new variant/transfer set. Only aggregates are copied; nothing is uploaded.
   A separate on-demand button copies a target's variant-generation request (with an
@@ -205,8 +225,11 @@ matrices with KaTeX `bmatrix` and routes every matrix/label through the same ren
 
 ## Changelog
 
-### 1.3.0
+### 1.3.0 (implemented, not released)
 
+> This v1.3.0 implementation is **unreleased**: `package.json` still says `1.2.0`; nothing has
+> been pushed, merged or tagged. Update the version and release artifacts only with explicit
+> authorization.
 
 Cognitive diagnosis and question-variant generation (no new Host route/tool/skill/runtime
 dependency; the three routes, three tools and one skill stay unchanged):

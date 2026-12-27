@@ -1,5 +1,19 @@
 # Learning model and local history
 
+In v1.6, [item feedback](item-quality.md) has its own `quiz.quality` v1 event.
+Grading, diagnosis, BKT and scheduling only project attempts.
+
+In v1.5, `buildQuizDashboardView(...).recommendations` uses the same retained
+observations as the student model. Valid attempts dated in the future count
+only as prior exposure until their timestamp. The optional subject filter
+limits candidate questions, never the evidence set. See [selection rules](adaptive-selection.md).
+
+The v1.4 [student model and schedule](student-model.md) are derived from the
+full retained flat projection. `buildQuizDashboardView(...).student` contains
+the joined model and schedule rows plus exclusion counts. Period filters still
+apply to statistics and misconception diagnosis. There are no new storage keys,
+event versions or migrations. Replaying or copying a request creates no event.
+
 This is the reference for the v1.2.0 learning-history feature and the v1.3.0
 evidence/event-v2 extensions (unreleased): how an attempt is defined, how the
 derived statistics and misconception evidence are computed, and how the local
@@ -698,13 +712,14 @@ through every write.
 Caps count **all retained events** and the UTF-8 byte size of the serialized
 store; `maxAttempts`/`maxBytes` options override the constants for tests and
 recovery tools. "Oldest"/"newest" refer to retained array order (same as
-v1.2.0), not timestamp order. Pruning removes the **oldest valid quiz events
-only**. Unknown,
+v1.2.0), not timestamp order. Pruning removes old valid feedback first and
+can remove old attempts only when appending an attempt. Unknown,
 future and quarantined events are never auto-pruned, and the newly appended
 (or newest) quiz event is protected. If pruning all eligible quiz events still
 cannot fit the opaque events, the append fails with `too-large` without a
-write. Only a quota error triggers one retry keeping
-all opaque events plus the newest `ceil(n / 2)` quiz events; if that also fails
+write. Only a quota error can trigger a retry without earlier valid feedback,
+then (for attempt writes only) one retry keeping all opaque events and
+the newest `ceil(n / 2)` attempts. If that also fails,
 the previous stored value is left intact and the caller gets a `quota` or
 `storage` failure. A write failure never silently truncates the existing
 value. Passing `{ details: true }` adds `prunedBy: {count, bytes, quota}` to a
@@ -723,7 +738,7 @@ left untouched. The backup key is a forensic copy only — there is no restore
 button or API; it is refreshed automatically on the next append/purge that
 encounters a corrupt, partial or legacy value needing a write.
 
-`purgeDeckHistory` removes known `quiz.attempt` v1/v2 events whose readable
+`purgeDeckHistory` removes known `quiz.attempt` v1/v2 and `quiz.quality` v1 events whose readable
 `payload.deckId` matches (including quarantined quiz v1/v2 events), never
 unknown/future events (quiz schemaVersion 3+ or other sources/types). It writes
 when something was removed, when a partial store needs repair, or when a legacy
@@ -803,8 +818,8 @@ progress reset cannot erase history.
   or a private/inaccessible storage removes or hides the records. The history
   and analytics modules make no network requests.
 - **Caps.** At most 2000 retained events and 512 KiB (UTF-8, serialized
-  envelope). Only valid quiz attempt v1/v2 events are pruned, oldest first;
-  unknown, future and malformed/quarantined events are preserved and count
+  envelope). Old feedback is pruned before old valid quiz attempts.
+  Unknown, future and malformed/quarantined events are preserved and count
   toward both caps, so they can cause an append to fail as `too-large` rather
   than being deleted.
   Pruning can remove a question's first attempt, after which "first attempt"

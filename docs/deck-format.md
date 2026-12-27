@@ -234,3 +234,26 @@ Host 只校验格式，**数值正确性由出题者负责**：
 - 在 dsh 里 `/skill dsh-quiz <主题>`，Agent 会按 [skill.md](../skill.md) 生成并保存；
 - 或手写 JSON 放到 `~/.dsh/dsh-quiz/decks/<id>.json`（文件名务必等于 id），刷新刷题场；
 - 删掉某套题集的 JSON 后刷新刷题场即可移除；页面上的 × 也会删除文件。
+
+## 可选知识地图
+
+题集顶层可选 `knowledgeGraph` 数组，最多 200 个节点。每个节点有稳定 `id`，可带单行纯文本 `label`（最多 100 字）和 `prerequisites`（最多 20 个不同的先修 ID）。保存时会拒绝自环、重复和题集内环路。读取时若仅图无效，会跳过图并提示，题目仍可练习。
+
+[标注示例和跨题集检查](knowledge-graph.md)
+
+## Teacher 课程与讲义引用
+
+题集顶层可写 `courseId`，格式与题集 ID 相同。缺省时按标题和别名匹配学科。找不到显式课程时保留字段，放在未归类中。速查卡可通过当前课程的材料 ID 引用连续 1 到 200 行原文，行号从 1 开始，包含两端。可选 `sha256` 为 64 位十六进制摘要。禁止在引用中嵌入路径或额外字段。
+
+```json
+{
+  "courseId": "os",
+  "notes": [{
+    "title": "页置换",
+    "body": "比较 FIFO 到达顺序与 LRU 访问顺序。",
+    "citation": { "materialId": "memory", "startLine": 4, "endLine": 6 }
+  }]
+}
+```
+
+引用只能检查材料版本和行号。读者需要自行评估原文是否支持结论。[课程文件与授权](course-files.md)

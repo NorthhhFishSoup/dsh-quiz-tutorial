@@ -24,6 +24,46 @@
 //     safe defaults, so a partially normalized legacy record can never produce
 //     NaN. Non-quiz and malformed entries never count as attempts.
 
+// Replay retained observations once for both long-term views. A dashboard
+// period must never erase a previous exposure or restart a review interval.
+function buildQuizStudyContext(attempts, now, diagnosisPolicy) {
+  const unresolvedIds = new Set()
+  const { evidence, counts, retained, exposures, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
+  const models = new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row]))
+  // Rank only the IDs already attributed to this skill. Use the full history
+  // here so the three-target request limit favors unresolved misconceptions.
+  // Older questions may carry misconception IDs without a knowledge tag.
+  // They can guide verification, but must never create a BKT estimate.
+  if (retained.some(item => !item.isCorrect && item.misconceptionIds.length)) {
+    const aggregates = aggregateMisconceptions(deriveMisconceptionEvidence(retained), diagnosisPolicy)
+    const { targets } = buildMisconceptionReviewPlan(aggregates, diagnosisPolicy)
+    for (const target of targets) {
+      if (target.state !== 'improving') unresolvedIds.add(target.id)
+    }
+    const rank = new Map(targets.map((target, index) => [target.id, index]))
+    for (const model of models.values()) {
+      model.misconceptionReferences.sort((a, b) =>
+        (rank.get(a) ?? rank.size) - (rank.get(b) ?? rank.size))
+    }
+  }
+  const rows = buildReviewSchedule(evidence, now).map(({ policyVersion, ...review }) => ({
+    ...models.get(review.knowledgeId),
+    ...review,
+    schedulePolicyVersion: policyVersion,
+  }))
+  let refreshAt = firstFutureAt
+  for (const row of rows) {
+    if (row.status !== 'upcoming' && row.status !== 'due') continue
+    const boundary = row.nextReviewAt + (row.status === 'due' ? REVIEW_DAY_MS : 0)
+    refreshAt = Math.min(refreshAt ?? Infinity, boundary)
+  }
+  return { student: { rows, counts: { ...counts, future }, refreshAt }, unresolvedIds, exposures }
+}
+
+function buildStudentReviewView(attempts, now) {
+  return buildQuizStudyContext(attempts, now).student
+}
+
 function analyticsIsAttempt(value) {
   return value !== null && typeof value === 'object'
     && typeof value.deckId === 'string' && value.deckId !== ''
@@ -779,7 +819,9 @@ function analyticsCompareHistoryAttempts(left, right) {
  * storage or duplicates ordering rules.
  *
  * options: { now = Date.now(), period = 'all', topicSort = 'weakness', decks = [],
- * diagnosisPolicy }.
+ * diagnosisPolicy, answers, excludedKeys, recommendationSubject = null }.
+ * - Recommendation eligibility uses all valid exposures, regardless of
+ *   the selected period. A subject filter only narrows the candidate pool.
  * The flat attempts are validated first; invalid input yields empty arrays.
  * - `filtered` is `attempts` in the selected period.
  * - `summary` and `topics` choose first attempts from the full validated
@@ -794,7 +836,7 @@ function analyticsCompareHistoryAttempts(left, right) {
  * - `isEmpty` reflects the full validated history, not the period slice.
  *
  * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
- * diagnosis, historyRows, isEmpty }`; nothing is mutated.
+ * diagnosis, student, recommendations, knowledgeQuestions, knowledgeGraph, historyRows, isEmpty }`; nothing is mutated.
  */
 function buildQuizDashboardView(attempts, options = {}) {
   const {
@@ -802,6 +844,9 @@ function buildQuizDashboardView(attempts, options = {}) {
     period = 'all',
     topicSort = 'weakness',
     decks = [],
+    answers,
+    excludedKeys,
+    recommendationSubject = null,
     diagnosisPolicy,
   } = options || {}
   const safeAttempts = analyticsValidAttempts(attempts)
@@ -816,6 +861,19 @@ function buildQuizDashboardView(attempts, options = {}) {
     ...(diagnosisPolicy !== undefined ? { policy: diagnosisPolicy } : {}),
   })
   const historyRows = filtered.slice().sort(analyticsCompareHistoryAttempts)
+  const { student, unresolvedIds, exposures } = buildQuizStudyContext(attempts, now, diagnosisPolicy)
+  const selection = { decks, attempts: exposures, answers, excludedKeys, student, unresolvedIds }
+  // A subject filter belongs to the recommendation card. Prerequisites may
+  // cross subjects, so the map needs a separate full-catalogue candidate set.
+  const hasGraph = Array.isArray(decks) && decks.some(deck =>
+    Array.isArray(deck?.knowledgeGraph) && deck.knowledgeGraph.length > 0)
+  const knowledgeQuestions = hasGraph ? rankIndependentQuestions(selection) : []
+  const knowledgeGraph = hasGraph
+    ? buildKnowledgeGraph(decks, student, knowledgeQuestions)
+    : { rows: [], issueCount: 0 }
+  const recommendations = hasGraph && recommendationSubject === null
+    ? knowledgeQuestions.slice(0, 3)
+    : selectAdaptiveQuestions({ ...selection, subject: recommendationSubject })
   return {
     attempts: safeAttempts,
     filtered,
@@ -824,6 +882,10 @@ function buildQuizDashboardView(attempts, options = {}) {
     topics,
     misconceptions,
     diagnosis,
+    student,
+    recommendations,
+    knowledgeQuestions,
+    knowledgeGraph,
     historyRows,
     isEmpty: safeAttempts.length === 0,
   }

@@ -1,11 +1,27 @@
-# Architecture: Learning Core and the Quiz module
+# DSH Teacher, Learning Core and Quiz
 
-This document describes the **released** v1.3.0 architecture and the **planned** path to DSH Teacher. The package, plugin
-identity and storage keys are unchanged by this architectural step.
+This document describes the **implemented** v2.0.0 architecture (unreleased;
+`package.json` still says `1.2.0` because no release/version change was
+authorized). The [Teacher workspace](teacher.md) keeps the package, plugin,
+panel slot ID, Quiz data directory and all existing storage keys. The selected
+course preference is stored separately in `dsh-teacher:activeCourse`.
 
 ## Status at a glance
 
 **Implemented now**
+
+- One course workspace with Quiz, cited notes and a page replacement lab.
+  The static descriptor registry drives both Host activation and client assembly.
+  Next-step suggestions run in the browser from the selected course's evidence.
+- [Knowledge map](knowledge-graph.md) over explicit cross-deck prerequisite edges.
+- [Question quality review](item-quality.md) by current item version, with independent local feedback.
+- [Adaptive question selection](adaptive-selection.md) over existing local decks.
+  A pure Quiz selector ranks fresh single-skill tasks using the schedule,
+  unresolved verification targets and expected information gain.
+
+- A [student model and review queue](student-model.md) derived from retained
+  observations. Both consumers replay the same evidence independently. The
+  scheduler never changes model probabilities or writes back to history.
 
 - A general `LearningEvent` envelope in `client/src/learning-core.js`.
 - A quiz-specific `QuizAttemptEvent` (`source: "quiz"`,
@@ -35,13 +51,9 @@ identity and storage keys are unchanged by this architectural step.
 **Planned, not implemented here**
 
 - A standalone Learning Core package or module system outside this plugin.
-- Quiz, Tutorial, Knowledge, Student Model, Review, Experiment and Teacher
-  Agent modules as separate runtime modules.
-- Knowledge tracing, spaced repetition, adaptive question selection, quality
-  evaluation, a knowledge graph, BKT/IRT/DKT/VAE/RL models, information-gain
-  optimization and v2.0 DSH Teacher migration. The v1.3.0 diagnosis states are
-  intentionally not such a model.
-- A generic event bus, plugin registry, IndexedDB/sync backend, or server-side
+- Autonomous Teacher Agent, arbitrary program execution, or an open-ended tutorial engine.
+- IRT/DKT/VAE/RL models, fitted item parameters and learned multi-step policies.
+- A generic event bus, runtime third-party plugin registry, IndexedDB/sync backend, or server-side
   learning data route.
 
 No placeholder module or empty directory is created for the planned modules.
@@ -53,12 +65,22 @@ No placeholder module or empty directory is created for the planned modules.
 | `client/src/base.js` | Package addresses, storage keys and current caps. | none |
 | `client/src/learning-core.js` | Generic event envelope validation, event store codec, knowledge-id normalization, period filtering and general learning activity analytics. No quiz fields, no React, no deck layout. | none of the quiz modules |
 | `client/src/history.js` | Quiz adapter: question fingerprinting, attempt construction/grading, `quiz.attempt` payload validation, legacy v1 flat-store migration, and the local event store operations. | `learning-core.js`, `base.js`, quiz state helpers |
-| `client/src/analytics.js` | Quiz-specific analytics and Markdown summary over projected attempts; the dashboard selector also attaches the diagnosis view. | `learning-core.js` for generic period filtering, `diagnosis.js` |
+| `client/src/quiz-evidence.js` | Validate flat attempts, assign independent observations and exclusion reasons. | History adapter, Learning Core |
+| `client/src/student-model.js` | Weighted BKT replay over knowledge evidence. | Learning Core |
+| `client/src/review-scheduler.js` | Derive elapsed-day review windows from evidence and an explicit clock. | Learning Core |
+| `client/src/adaptive-selection.js` | Check exposure and novelty, rank independent questions and return metadata only. | Quiz state, evidence and BKT helpers |
+| `client/src/knowledge-graph.js` | Combine explicit prerequisite declarations and identify safe practice candidates. | Learning Core and quiz IDs |
+| `client/src/item-quality.js` | Per-version item feedback and distractor analysis. | Quiz evidence and history |
+| `client/src/analytics.js` | Assemble period diagnostics, all-time student rows and recommendations. | Learning Core, diagnosis, evidence adapter, model, scheduler, adaptive selection |
+| `client/src/review-request.js` | Format selected summaries for manual copy. | Diagnosis text sanitization |
 | `client/src/diagnosis.js` | Quiz-only evidence derivation, aggregation, review states/plan, related questions and variant-generation request Markdown. Pure; no storage/DOM/network/React. | `history.js` (`questionVersion` for related questions) |
 | `client/src/learning-ui.js` | Presentation: confidence picker, dashboard with diagnosis evidence/copy request, aside. Reads a prebuilt view; never reads storage. | analytics selectors, presentation helpers, React |
 | `client/src/notebook.js` | Mistake notebook; v1.3.0 adds a per-mistake diagnosis panel using the same prebuilt evidence view, helpers and on-demand copy request. | presentation helpers from learning-ui.js, React |
 | `client/src/page.js` | Quiz orchestration: deck navigation, answer submission (v2 event), persistence calls, clear/delete flows, view state. | history, analytics selector, UI modules |
-| `index.js` | Host deck validation and routes; validates optional `diagnosis`, `variantFamilyId`, `knowledgeIds`, `variant` and `verificationTargets`. | Node/DSH only; independent of browser modules |
+| `index.js`, `modules/registry.js` | Host composition, route fences and static client descriptors. | DSH, Quiz Host and shared services |
+| `modules/quiz/host.js` | Deck validation, legacy tools, skill and route handlers. | Node and shared services |
+| `shared/host/` | DSH admission, directory checks, course attribution, bounded material reads. | Node |
+| `client/src/teacher*.js` | Local policy, course navigation, line citations and page replacement lab. | Quiz selectors, common presentation helpers and React |
 
 The intended direction is:
 
@@ -175,7 +197,8 @@ they expose a finite `timestamp` and non-empty `source`.
   (first occurrence wins) and counted. Unknown and invalid quiz events are not
   folded into `dropped`.
 - Unknown events are not auto-pruned. The count/byte caps prune the oldest
-  valid quiz v1/v2 events first; if opaque events alone prevent the store from
+  valid feedback first, then valid attempts for attempt writes only.
+  Feedback writes cannot evict attempts. When opaque events alone prevent the store from
   fitting, the write fails as `too-large` rather than deleting them. Clearing
   history is the only operation that explicitly deletes unknown events.
 
@@ -204,8 +227,7 @@ they expose a finite `timestamp` and non-empty `source`.
   resolves it. `variantFamilyId` only groups questions and does not imply a
   variant type or `transfer` mode in v1.3.0. These metadata fields are excluded
   from the question fingerprint.
-- No knowledge graph, prerequisite relation or mastery model is implemented in
-  this release.
+- Knowledge IDs index independent estimates. They imply no prerequisites or graph edges.
 
 ## General analytics vs quiz analytics
 
@@ -264,18 +286,18 @@ source/type validator and quiz code must not parse its payload.
   starting from an empty event list after the backup.
 - Reading returns both the quiz projection (`attempts`) and the retained event
   list (`events`), plus dropped/duplicate and unrecognized/invalid-quiz
-  diagnostics. Quiz analytics and the current UI only see the projection;
-  unknown events never reach them.
+  diagnostics. Grading and modeling only see the attempt projection.
+  The item-quality selector also reads validated feedback.
 - Capacity: the existing `HISTORY_MAX_ATTEMPTS = 2000` / `HISTORY_MAX_BYTES =
   512 KiB` constants and `maxAttempts` option are retained as the store's
   count and UTF-8 byte caps. They count all retained events; unknown/future
   events are preserved and not auto-pruned. "Oldest" and "newest" mean retained
-  array order, matching v1.2.0, not timestamp order. Quota fallback keeps all
-  opaque events and the newest half of the quiz attempts, and fails without a
-  write if that cannot fit.
+  array order, matching v1.2.0, not timestamp order. Quota fallback first drops prior valid feedback. Only an
+  attempt append can then retry with the newest half of attempts. Opaque
+  records are always protected.
 - `clearLearningHistory` deletes both keys (explicit user action, including
   unknown events) and refuses unavailable storage or an unsupported store
-  schema. Deleting a deck removes only matching known `quiz.attempt` v1/v2
+  schema. Deleting a deck removes only matching known `quiz.attempt` v1/v2 and `quiz.quality` v1
   events after the Host confirms the deck delete; it never touches other event
   types or unknown/future versions.
 - `Learning Core` persistence codecs (`serializeLearningStore`,
@@ -310,30 +332,31 @@ source/type validator and quiz code must not parse its payload.
   remain readable even if an older producer wrote a non-conforming knowledge
   id (as long as the quiz event is otherwise canonical).
 - There is no package or plugin rename, no release version change, no new
-  runtime dependency, no new Host route/tool, and no network/telemetry.
+  runtime dependency and no telemetry. The shell adds three local, authenticated
+  routes for course listing, creation and citation. Quiz tools are unchanged.
 
-## Migration path (v1.3.0 implemented; later versions planned)
+## Migration path (v2.0.0 implemented; later versions planned)
 
 1. **v1.3.0 (implemented, unreleased)** — misconception evidence/diagnosis
    states, quiz event v2 snapshots, explicit variant/verification metadata and
    the local targeted-generation request; no change to the Learning Core
    boundary and no release/version bump yet.
-2. **v1.4.0** — knowledge tracing and spaced repetition consume the generic
-   event stream and add a student model; they must not add quiz grading fields
-   to the core envelope.
-3. **v1.5.0** — adaptive selection reads generic events/analytics and chooses
-   quiz questions through a quiz-owned selector.
-4. **v1.6.0** — question quality evaluation adds quiz-specific event
+2. **v1.4.0 (implemented, unreleased)** — the Quiz adapter converts projected
+   events to observations for knowledge tracing and spaced repetition.
+   A future tutorial adapter can supply the same observation contract.
+3. **v1.5.0 (implemented, unreleased)** — the Quiz selector joins generic
+   estimates and review windows with quiz-specific exposure and deck metadata.
+   Selecting a recommendation opens normal practice. Only submission writes an event.
+4. **v1.6.0 (implemented, unreleased)** — question quality evaluation adds quiz-specific event
    validators and analytics; unknown event types remain opaque.
-5. **v1.7.0** — knowledge graph/dependency metadata extends knowledge ids and
-   relations; it is not assumed by v1.3.
-6. **v2.0.0** — extract the quiz module from the plugin and introduce the
-   other DSH Teacher modules. Only then should storage paths/packages be
-   renamed or split.
+5. **v1.7.0 (implemented, unreleased)** — explicit knowledge relations and
+   cross-deck prerequisites can guide independent practice.
+6. **v2.0.0 (implemented, unreleased)** — the Teacher shell composes Quiz,
+   Notes and Lab. Only Quiz produces learning events. Reading a citation or
+   completing the lab never changes a grade or a knowledge estimate.
 
-Until then, Quiz may depend on Learning Core, never the reverse. A future module
-adds a validated event type and a projection; it does not reinterpret existing
-quiz events or read quiz analytics internals.
+Quiz may depend on Learning Core, never the reverse. Future event producers
+must own their validator and projection and preserve unknown records.
 
 ## Verification
 

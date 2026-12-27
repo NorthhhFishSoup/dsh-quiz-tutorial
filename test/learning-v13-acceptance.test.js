@@ -899,14 +899,14 @@ test('Host variant metadata round-trips, dangles safely, rejects malformed input
 
 test('v1.3 docs, skill authoring rules, package invariants, locale parity and CSS tokens stay aligned', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal(pkg.version, '1.3.0', 'v1.3.0 release version must match package metadata')
+  assert.equal(pkg.version, '1.3.0', 'this v1.3.0 work is still unreleased')
   assert.equal('dependencies' in pkg, false, 'no new runtime dependency')
   assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), ['mermaid'])
   for (const entry of ['client/src/*.js', 'tools/build_client.mjs', 'test/*.js', 'test/*.mjs', 'docs/cognitive-diagnosis.md']) {
     assert.ok(pkg.files.includes(entry), `package files must include ${entry}`)
   }
 
-  const buildScript = read('tools/build_client.mjs')
+  const buildScript = read('tools/build_client.mjs') + read('modules/registry.js')
   for (const name of readdirSync(join(ROOT, 'client', 'src')).filter((file) => file.endsWith('.js'))) {
     assert.ok(buildScript.includes(`'${name}'`), `tools/build_client.mjs must list client/src/${name}`)
   }
@@ -973,6 +973,9 @@ test('v1.3 docs, skill authoring rules, package invariants, locale parity and CS
       '/dsh-quiz/decks',
       '/dsh-quiz/decks/delete',
       '/dsh-quiz/mermaid.min.js',
+      '/dsh-teacher/notes/citation',
+      '/dsh-teacher/courses',
+      '/dsh-teacher/courses/create',
     ])
     assert.deepEqual(stub.tools.map((tool) => tool.name), ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'])
     assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz'])
