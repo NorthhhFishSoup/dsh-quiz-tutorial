@@ -10,6 +10,15 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
   <img src="docs/screenshots/quiz.png" alt="Quiz page with a K-means/GMM deck and its solution aside" width="960">
 </p>
 
+## DSH Teacher workspace (development branch, unreleased)
+
+Open **DSH Teacher** to organize existing decks into courses, follow local
+practice suggestions, read cited material and compare FIFO and LRU page
+replacement. **All decks** opens the original Quiz experience. The published
+package may still show the previous sidebar label.
+
+[Workspace and rollback](docs/teacher.md) · [Course files](docs/course-files.md) · [Screenshot](docs/screenshots/teacher.png)
+
 ## Install
 
 The package is published on npm:

@@ -28,7 +28,7 @@
         // MathText (matrix cells, input/step labels, topics, titles).
         __test: {
           MathText, MatrixView, Inputs, OptionButton, StepBlock, matrixToLatex, matrixToPlain,
-          ConfidencePicker, LearningDashboard, LearningAside, StatsIcon, QuizPage,
+          ConfidencePicker, LearningDashboard, LearningAside, StatsIcon, QuizPage, TeacherPage, NotesPage, LabPage,
           learningDiagnosisReasonLabel,
         },
         apply(ctx) {
@@ -50,14 +50,14 @@
                 }
               },
             }),
-          }, QuizPage))
+          }, TeacherPage))
 
           ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
             name: 'sidebar.panellist',
             id: PANEL_ID,
             order: 32,
             locale: NS,
-            label: () => t('panel.label'),
+            label: () => t('teacher.title'),
           }, QuizIcon))
         },
       }

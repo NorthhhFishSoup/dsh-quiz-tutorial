@@ -906,7 +906,7 @@ test('v1.3 docs, skill authoring rules, package invariants, locale parity and CS
     assert.ok(pkg.files.includes(entry), `package files must include ${entry}`)
   }
 
-  const buildScript = read('tools/build_client.mjs')
+  const buildScript = read('tools/build_client.mjs') + read('modules/registry.js')
   for (const name of readdirSync(join(ROOT, 'client', 'src')).filter((file) => file.endsWith('.js'))) {
     assert.ok(buildScript.includes(`'${name}'`), `tools/build_client.mjs must list client/src/${name}`)
   }
@@ -973,6 +973,9 @@ test('v1.3 docs, skill authoring rules, package invariants, locale parity and CS
       '/dsh-quiz/decks',
       '/dsh-quiz/decks/delete',
       '/dsh-quiz/mermaid.min.js',
+      '/dsh-teacher/notes/citation',
+      '/dsh-teacher/courses',
+      '/dsh-teacher/courses/create',
     ])
     assert.deepEqual(stub.tools.map((tool) => tool.name), ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'])
     assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz'])

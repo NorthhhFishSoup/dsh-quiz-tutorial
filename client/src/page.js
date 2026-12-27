@@ -9,7 +9,9 @@
  */
 
     function QuizPage(props) {
-      const { t, onBack } = props
+      const { t, onBack, course, initialTarget } = props
+      const scope = useMemo(() => course ? new Set(course.deckIds) : null, [course])
+      const pendingTarget = useRef(initialTarget)
       const [initial] = useState(readStored)
       const [snapshot, setSnapshot] = useState({ status: 'loading', decks: [], errors: [] })
       const [deckId, setDeckId] = useState(() => (typeof initial?.deckId === 'string' ? initial.deckId : null))
@@ -23,7 +25,9 @@
         : initial?.view === 'analytics' ? 'analytics' : 'practice'))
       const [confidence, setConfidence] = useState(null)
       const [historyRead] = useState(() => readHistory())
-      const [history, setHistory] = useState(() => (Array.isArray(historyRead?.attempts) ? historyRead.attempts : []))
+      const [allHistory, setHistory] = useState(() => (Array.isArray(historyRead?.attempts) ? historyRead.attempts : []))
+      const history = useMemo(() => scope ? allHistory.filter(row => scope.has(row.deckId))
+        : allHistory, [scope, allHistory])
       const [historyEvents, setHistoryEvents] = useState(() => historyRead.events ?? [])
       const [ratingFailure, setRatingFailure] = useState(null)
       const [historyError, setHistoryError] = useState(() => {
@@ -110,7 +114,8 @@
         return () => clearTimeout(timer)
       }, [refreshReport])
 
-      const decks = snapshot.decks
+      const decks = useMemo(() => scope ? snapshot.decks.filter(deck => scope.has(deck.id))
+        : snapshot.decks, [scope, snapshot.decks])
       const currentDeck = useMemo(() => {
         if (decks.length === 0) return null
         return decks.find((deck) => deck.id === deckId) ?? decks[0]
@@ -118,23 +123,49 @@
 
       useEffect(() => {
         if (!currentDeck) return
-        if (currentDeck.id !== deckId) setDeckId(currentDeck.id)
+        if (pendingTarget.current) {
+          const target = pendingTarget.current
+          pendingTarget.current = null
+          const source = decks.find(deck => deck.id === target.deckId)
+          if (source?.questions.some(item => item.id === target.questionId)) {
+            openQuestion(target.deckId, target.questionId)
+            return
+          }
+        }
+        if (currentDeck.id !== deckId) {
+          setDeckId(currentDeck.id)
+          setQi(0)
+        }
         if (qi >= currentDeck.questions.length) setQi(0)
-      }, [currentDeck, deckId, qi])
+      }, [currentDeck, deckId, qi, decks])
 
+      const written = useRef({ answers, mistakes })
       useEffect(() => {
         try {
+          const raw = window.localStorage.getItem(STORAGE_KEY)
+          const latest = raw ? JSON.parse(raw) : {}
+          if (!latest || typeof latest !== 'object' || Array.isArray(latest) || latest.v > 2) return
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify({
-            v: 2, deckId, qi, answers, mistakes, tab, view,
+            ...latest, v: 2, deckId, qi, tab, view,
+            answers: mergeProgressRecords(latest.answers, written.current.answers, answers, true),
+            mistakes: mergeProgressRecords(latest.mistakes, written.current.mistakes, mistakes),
           }))
+          written.current = { answers, mistakes }
         } catch {
           /* storage may be unavailable */
         }
       }, [deckId, qi, answers, mistakes, tab, view])
 
+      const folderSnapshot = useRef(collapsedFolders)
       useEffect(() => {
         try {
-          window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify(collapsedFolders))
+          const previous = folderSnapshot.current
+          if (previous === collapsedFolders) return
+          const latest = new Set(normalizeCollapsedFolders(JSON.parse(window.localStorage.getItem(FOLDER_STORAGE_KEY) ?? '[]')))
+          for (const key of previous) if (!collapsedFolders.includes(key)) latest.delete(key)
+          for (const key of collapsedFolders) if (!previous.includes(key)) latest.add(key)
+          window.localStorage.setItem(FOLDER_STORAGE_KEY, JSON.stringify([...latest]))
+          folderSnapshot.current = collapsedFolders
         } catch {
           /* storage may be unavailable */
         }
@@ -144,12 +175,12 @@
       // state: the initial empty deck list must not erase saved preferences.
       useEffect(() => {
         if (snapshot.status !== 'ready' || decks.length === 0) return
-        const keys = new Set(groupDecks(decks).map((group) => group.key))
+        const keys = new Set(groupDecks(snapshot.decks).map((group) => group.key))
         setCollapsedFolders((previous) => {
           const next = previous.filter((key) => keys.has(key))
           return next.length === previous.length ? previous : next
         })
-      }, [decks, snapshot.status])
+      }, [decks, snapshot.status, snapshot.decks])
 
       const folderGroups = useMemo(() => groupDecks(decks).map((group) => {
         let done = 0
@@ -163,7 +194,10 @@
         return { ...group, done, total }
       }), [decks, answers])
 
-      const rows = useMemo(() => mistakeRows(decks, mistakes), [decks, mistakes])
+      const rows = useMemo(() => {
+        const all = mistakeRows(decks, mistakes)
+        return scope ? all.filter(row => scope.has(row.deckId)) : all
+      }, [decks, mistakes, scope])
       const counts = useMemo(() => {
         let open = 0
         let mastered = 0
@@ -546,7 +580,7 @@
         setMistakes((previous) => {
           const next = {}
           for (const [key, record] of Object.entries(previous)) {
-            if (record.masteredAt === null) next[key] = record
+            if (record.masteredAt === null || (scope && !scope.has(splitMistakeKey(key)?.[0]))) next[key] = record
           }
           return next
         })
@@ -558,6 +592,8 @@
       }
 
       function clearHistory() {
+        // Clearing the store affects every course. Only offer it in All Quiz.
+        if (scope) return { ok: false, cancelled: true }
         const current = readHistory()
         if (current.status === 'unavailable') {
           setHistoryError(t('analytics.historyUnavailable'))
@@ -838,7 +874,7 @@
             h('div', { className: 'dshq-sub' }, h(MathText, { text: headerSub, t })))),
         h('div', { className: 'dshq-head-actions' },
           h('button', { type: 'button', className: 'dshq-button', onClick: onBack },
-            h(ChevronIcon, { direction: 'left' }), t('app.back')),
+            h(ChevronIcon, { direction: 'left' }), t('teacher.return')),
           h('div', { className: 'dshq-score' },
             headerMode === 'notebook'
               ? [
@@ -870,10 +906,10 @@
 
       // The dashboard is local-only, so it is also reachable when the deck list
       // is empty (its components handle the empty state themselves).
-      const canClearHistory = history.length > 0
+      const canClearHistory = !scope && (history.length > 0
         || historyError !== null
         || historyNotice !== null
-        || hasHistoryData()
+        || hasHistoryData())
       // Retrying can clear an answer even though its solution is known.
       const excludedKeys = new Set()
       if (view === 'analytics') {

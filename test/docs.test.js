@@ -64,7 +64,7 @@ test('the math convention is LaTeX-only and documented as such', () => {
     assert.ok(skill.includes(needle), `skill.md requires ${needle}`)
   }
   // The agent-facing tool description must teach the same rule.
-  const host = read('index.js')
+  const host = read('modules/quiz/host.js')
   assert.match(host, /公式写法（硬性）/)
   assert.match(host, /KaTeX/)
 })
