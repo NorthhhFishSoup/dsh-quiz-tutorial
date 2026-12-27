@@ -65,6 +65,58 @@
         : null)
     }
 
+    /** Optional feedback about a submitted question, separate from grading. */
+    function ItemFeedback({ t, rating, onRate }) {
+      return h('fieldset', { className: 'dshq-feedback' },
+        h('legend', null, t('quality.prompt')),
+        h('div', { className: 'dshq-learning-actions' },
+          ['clear', 'unclear', 'incorrect', 'ambiguous'].map(value => h('button', {
+            key: value, type: 'button', className: 'dshq-button',
+            'aria-pressed': rating === value,
+            onClick: () => { if (value !== rating) onRate(value) },
+          }, t('quality.' + value))),
+          h('button', {
+            type: 'button', className: 'dshq-button', disabled: !rating,
+            onClick: () => onRate('reset'),
+          }, t('quality.reset'))),
+        h('p', { className: 'dshq-learning-section-note' }, t('quality.local')))
+    }
+
+    // Only show the largest repeated count. Revealing the distractor text
+    // or option index here would give away answers on a subsequent retry.
+    function ItemQualityPanel({ t, quality }) {
+      const [page, setPage] = useState(0)
+      const { flaggedCount, ratedCount } = quality
+      const rows = useMemo(() => quality.rows.filter(row => row.attemptCount || row.rating), [quality])
+      const pageSize = 5
+      const pages = Math.ceil(rows.length / pageSize)
+      const current = Math.max(0, Math.min(page, pages - 1))
+      const shown = rows.slice(current * pageSize, (current + 1) * pageSize)
+      return h('details', { className: 'dshq-quality' },
+        h('summary', null, t('quality.title'), ' · ',
+          t('quality.counts', { rated: ratedCount, flagged: flaggedCount })),
+        h('p', { className: 'dshq-learning-section-note' }, t('quality.limits')),
+        rows.length === 0 ? h('p', { className: 'dshq-learning-empty-note' }, t('quality.empty')) :
+          h('ul', null, shown.map(row => h('li', { key: JSON.stringify([row.deckId, row.number]) },
+            h('div', { className: 'dshq-quality-head' },
+              h(MathText, { text: row.deckTitle || row.deckId, t, inline: true }),
+              h('span', null, t('quality.question', { n: row.number })),
+              h('span', { className: 'dshq-tag' }, t('quality.' + (row.rating || 'unrated')))),
+            h('div', null, t('quality.attempts', {
+              total: row.attemptCount, independent: row.independentCount, correct: row.correctCount,
+            })),
+            row.flags.includes('repeated-distractor')
+              ? h('div', { className: 'dshq-quality-repeat' }, t('quality.repeated', {
+                n: Math.max(...row.distractors.map(item => item.count)),
+              })) : null))),
+        pages > 1 ? h('div', { className: 'dshq-learning-more' },
+          h('button', { type: 'button', className: 'dshq-button', disabled: current === 0,
+            onClick: () => setPage(current - 1) }, t('review.prev')),
+          h('span', { role: 'status' }, t('review.page', { n: current + 1, total: pages })),
+          h('button', { type: 'button', className: 'dshq-button', disabled: current + 1 >= pages,
+            onClick: () => setPage(current + 1) }, t('review.more'))) : null)
+    }
+
     /** A non-empty string, or the given fallback. */
     function learningTextOr(value, fallback) {
       return typeof value === 'string' && value.trim() !== '' ? value : fallback
@@ -870,7 +922,7 @@
      * is pure presentation plus local view state (period, sort, pagination,
      * copy/clear status).  It never touches storage itself.
      */
-    function LearningDashboard({ attempts, decks, answers, excludedKeys, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
+    function LearningDashboard({ attempts, decks, answers, excludedKeys, quality, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
       const now = Date.now()
       const safeAttempts = Array.isArray(attempts) ? attempts : []
       const safeDecks = Array.isArray(decks) ? decks : []
@@ -1183,6 +1235,7 @@
             items: suggestions, canRequest: view.student.rows.length > 0, onOpenQuestion, t,
           })),
         !isEmpty && view.student ? h(LearningReview, { student: view.student, attempts, decks, t }) : null,
+        quality ? h(ItemQualityPanel, { quality, t }) : null,
         periodButtons,
         isEmpty
           ? emptyState
