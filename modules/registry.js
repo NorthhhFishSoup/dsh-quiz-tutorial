@@ -1,0 +1,70 @@
+// Shared by the Host and the static bundle builder. No dynamic client imports.
+import { activateQuiz } from './quiz/host.js'
+
+function activateNotes({ registerRoute, meta, citation }) {
+  registerRoute(meta.routePrefix + '/citation', 'POST', citation)
+}
+
+export const registry = [
+  {
+    activate: activateQuiz,
+    id: 'quiz', labelKey: 'teacher.quiz', panel: 'QuizPage', requiresCourse: false,
+    routePrefix: '/dsh-quiz', tools: ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'],
+    skills: ['dsh-quiz'], storage: { namespace: 'dsh-quiz', dir: 'dsh-quiz/decks' },
+    files: ['notebook.js', 'learning-ui.js', 'page.js'],
+  },
+  {
+    activate: activateNotes,
+    id: 'notes', labelKey: 'teacher.notes', panel: 'NotesPage', requiresCourse: true,
+    routePrefix: '/dsh-teacher/notes', tools: [], skills: [], files: ['teacher-notes.js'],
+  },
+  {
+    id: 'lab', labelKey: 'teacher.lab', panel: 'LabPage', requiresCourse: false,
+    routePrefix: null, tools: [], skills: [], files: ['teacher-lab.js'],
+  },
+]
+
+// Keep the first owner of every public name. A rejected module cannot reserve
+// names and accidentally shadow a later valid descriptor.
+export function validateRegistry(entries, report = message => { throw new Error(message) }) {
+  const owners = new Map()
+  const accepted = []
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+      report('Invalid module descriptor')
+      continue
+    }
+    const { id, labelKey, panel, routePrefix, storage, tools, skills, files } = entry
+    if (typeof id !== 'string' || typeof panel !== 'string'
+        || (entry.activate !== undefined && typeof entry.activate !== 'function')
+        || (routePrefix !== null && typeof routePrefix !== 'string')
+        || typeof entry.requiresCourse !== 'boolean'
+        || !/^[a-z][a-z0-9-]*$/.test(id) || labelKey !== 'teacher.' + id
+        || !/^[A-Z][A-Za-z0-9]*Page$/.test(panel)
+        || (routePrefix !== null && !/^\/[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(routePrefix))
+        || ![files, tools, skills].every(Array.isArray)
+        || [...tools, ...skills].some(name => typeof name !== 'string' || !/^[a-z][a-z0-9_-]*$/.test(name))
+        || (storage !== undefined && (!storage || typeof storage !== 'object'
+          || typeof storage.dir !== 'string' || typeof storage.namespace !== 'string'))
+        || files.some(file => typeof file !== 'string' || !/^[a-z0-9-]+\.js$/.test(file))
+        || (storage && (!/^[a-z0-9-]+$/.test(storage.namespace)
+          || !/^[a-z0-9-]+(?:\/[a-z0-9-]+)*$/.test(storage.dir)))) {
+      report('Invalid module ' + id)
+      continue
+    }
+    const keys = ['module:' + id, 'panel:' + panel, ...tools.map(name => 'tool:' + name),
+      ...skills.map(name => 'skill:' + name), ...files.map(name => 'source:' + name)]
+    if (routePrefix) keys.push('route:' + routePrefix)
+    if (storage) keys.push('namespace:' + storage.namespace, 'storage:' + storage.dir)
+    const conflict = keys.find((key, index) => owners.has(key) || keys.indexOf(key) !== index)
+    if (conflict) {
+      report(id + ' conflicts with ' + (owners.get(conflict) || id) + ' on ' + conflict)
+      continue
+    }
+    for (const key of keys) owners.set(key, id)
+    accepted.push(Object.freeze({ ...entry, files: Object.freeze([...files]),
+      tools: Object.freeze([...tools]), skills: Object.freeze([...skills]),
+      ...(storage ? { storage: Object.freeze({ ...storage }) } : {}) }))
+  }
+  return accepted
+}

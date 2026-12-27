@@ -324,7 +324,8 @@ test('apply() wires both routes, three tools and the skill through the fence', a
     const stub = stubContext()
     apply(stub.ctx, { userDir: dirs.userDir })
 
-    assert.deepEqual(stub.routes.map((route) => route.path), ['/dsh-quiz/decks', '/dsh-quiz/decks/delete', '/dsh-quiz/mermaid.min.js'])
+    assert.deepEqual(stub.routes.map((route) => route.path), ['/dsh-quiz/decks', '/dsh-quiz/decks/delete', '/dsh-quiz/mermaid.min.js',
+      '/dsh-teacher/notes/citation', '/dsh-teacher/courses', '/dsh-teacher/courses/create'])
     assert.deepEqual(stub.tools.map((tool) => tool.name), ['quiz_list_decks', 'quiz_save_deck', 'quiz_delete_deck'])
     assert.deepEqual(stub.skills.map((skill) => skill.name), ['dsh-quiz'])
     assert.match(stub.skills[0].content, /出题/)

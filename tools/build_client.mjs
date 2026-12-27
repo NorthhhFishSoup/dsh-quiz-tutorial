@@ -14,6 +14,7 @@
  *   node tools/build_client.mjs --check   # fail when client.js is stale
  */
 
+import { registry, validateRegistry } from '../modules/registry.js'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,11 +30,13 @@ const OUT = join(ROOT, 'client.js')
  * order because function declarations hoist inside the factory scope.
  */
 const SHARED = [
-  'base.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js',
+  'base.js', 'teacher-notes-locale.js', 'teacher-styles.js', 'teacher-notes-style.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js',
   'learning-core.js', 'history.js', 'analytics.js', 'diagnosis.js',
-  'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js', 'adaptive-selection.js', 'item-quality.js', 'knowledge-graph.js',
+  'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js', 'adaptive-selection.js', 'item-quality.js', 'knowledge-graph.js', 'teacher.js',
 ]
-const FACTORY = ['mermaid.js', 'components.js', 'notebook.js', 'learning-ui.js', 'page.js', 'panel.js']
+const modules = validateRegistry(registry)
+const FACTORY = ['mermaid.js', 'components.js', ...modules.flatMap(entry => entry.files),
+  'teacher-page.js', 'panel.js']
 
 const BANNER = `/**
  * dsh-quiz — Client half.  GENERATED FILE — do not edit.
@@ -61,6 +64,7 @@ const BANNER = `/**
  *   notebook.js    mistake log
  *   learning-ui.js confidence picker, learning dashboard, stats icon
  *   page.js        the stateful QuizPage
+ *   teacher*.js    course workspace, teaching policy, citations and lab
  *   panel.js       plugin face (locale/styles/panels)
  *
  * \`components\`/\`notebook\`/\`page\`/\`panel\` are factory bodies, written with
@@ -78,9 +82,12 @@ function readModule(name) {
 
 function build() {
   const shared = SHARED.map(readModule).join('\n\n')
+  const descriptors = modules.map(({ id, labelKey, requiresCourse }) => ({ id, labelKey, requiresCourse }))
+  const panels = modules.map(entry => JSON.stringify(entry.id) + ': ' + entry.panel).join(', ')
   const factory = FACTORY.map(readModule).join('\n\n')
   return `${BANNER}
 ${shared}
+const TEACHER_MODULES = ${JSON.stringify(descriptors)}
 window.__ModuleLoader__.load({
   id: 'dsh-quiz-tutorial',
   factory(require) {
@@ -89,6 +96,9 @@ window.__ModuleLoader__.load({
     const { useCallback, useEffect, useMemo, useRef, useState } = React
 
 ${factory}
+
+    const panels = { ${panels} }
+    function teacherPanel(id) { return Object.hasOwn(panels, id) ? panels[id] : null }
 
     return pluginFace()
   },
