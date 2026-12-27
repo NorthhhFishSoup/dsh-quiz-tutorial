@@ -836,7 +836,7 @@ function analyticsCompareHistoryAttempts(left, right) {
  * - `isEmpty` reflects the full validated history, not the period slice.
  *
  * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
- * diagnosis, student, recommendations, historyRows, isEmpty }`; nothing is mutated.
+ * diagnosis, student, recommendations, knowledgeQuestions, knowledgeGraph, historyRows, isEmpty }`; nothing is mutated.
  */
 function buildQuizDashboardView(attempts, options = {}) {
   const {
@@ -862,10 +862,18 @@ function buildQuizDashboardView(attempts, options = {}) {
   })
   const historyRows = filtered.slice().sort(analyticsCompareHistoryAttempts)
   const { student, unresolvedIds, exposures } = buildQuizStudyContext(attempts, now, diagnosisPolicy)
-  const recommendations = selectAdaptiveQuestions({
-    decks, attempts: exposures, answers, excludedKeys, student, unresolvedIds,
-    subject: recommendationSubject,
-  })
+  const selection = { decks, attempts: exposures, answers, excludedKeys, student, unresolvedIds }
+  // A subject filter belongs to the recommendation card. Prerequisites may
+  // cross subjects, so the map needs a separate full-catalogue candidate set.
+  const hasGraph = Array.isArray(decks) && decks.some(deck =>
+    Array.isArray(deck?.knowledgeGraph) && deck.knowledgeGraph.length > 0)
+  const knowledgeQuestions = hasGraph ? rankIndependentQuestions(selection) : []
+  const knowledgeGraph = hasGraph
+    ? buildKnowledgeGraph(decks, student, knowledgeQuestions)
+    : { rows: [], issueCount: 0 }
+  const recommendations = hasGraph && recommendationSubject === null
+    ? knowledgeQuestions.slice(0, 3)
+    : selectAdaptiveQuestions({ ...selection, subject: recommendationSubject })
   return {
     attempts: safeAttempts,
     filtered,
@@ -876,6 +884,8 @@ function buildQuizDashboardView(attempts, options = {}) {
     diagnosis,
     student,
     recommendations,
+    knowledgeQuestions,
+    knowledgeGraph,
     historyRows,
     isEmpty: safeAttempts.length === 0,
   }

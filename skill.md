@@ -341,3 +341,9 @@ JSON 字符串里的 LaTeX 反斜杠必须双写：`\\times`、`\\frac`、`\\bet
 `transfer`；旧题集与旧事件仍可读取。证据规则、状态和定向请求见 `docs/cognitive-diagnosis.md`。
 单套题集序列化后不超过 512 KiB；题目 id 在题集内唯一。完整约束见
 [docs/deck-format.md](docs/deck-format.md)。
+
+## 可选知识地图
+
+只有材料明确支持先修关系时，才在题集顶层写 `knowledgeGraph`，例如 `[{"id":"os.deadlock","prerequisites":["os.mutex"]}]`。引用已存在的稳定知识点 ID，避免把考点相似或一次误答写成依赖。不要编造先修边。
+
+[标注示例和跨题集检查](docs/knowledge-graph.md)

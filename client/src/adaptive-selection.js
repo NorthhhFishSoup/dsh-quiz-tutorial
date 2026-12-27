@@ -28,7 +28,11 @@ function adaptiveReason(row) {
   return ['overdue', 'due', 'upcoming'].includes(row.status) ? row.status : 'diagnostic'
 }
 
-function selectAdaptiveQuestions({
+function selectAdaptiveQuestions(options) {
+  return rankIndependentQuestions(options).slice(0, 3)
+}
+
+function rankIndependentQuestions({
   decks = [], attempts = [], answers = {}, student, unresolvedIds = new Set(), excludedKeys = new Set(),
   subject = null,
 } = {}) {
@@ -107,5 +111,5 @@ function selectAdaptiveQuestions({
       if (!previous || compare(candidate, previous) < 0) best.set(knowledgeId, candidate)
     }
   }
-  return [...best.values()].sort(compare).slice(0, 3)
+  return [...best.values()].sort(compare)
 }

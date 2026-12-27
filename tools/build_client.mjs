@@ -31,7 +31,7 @@ const OUT = join(ROOT, 'client.js')
 const SHARED = [
   'base.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js',
   'learning-core.js', 'history.js', 'analytics.js', 'diagnosis.js',
-  'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js', 'adaptive-selection.js', 'item-quality.js',
+  'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js', 'adaptive-selection.js', 'item-quality.js', 'knowledge-graph.js',
 ]
 const FACTORY = ['mermaid.js', 'components.js', 'notebook.js', 'learning-ui.js', 'page.js', 'panel.js']
 
@@ -55,6 +55,7 @@ const BANNER = `/**
  *   review-request.js local review request formatter
  *   adaptive-selection.js local next-question ranking
  *   item-quality.js per-version evidence and feedback
+ *   knowledge-graph.js prerequisite analysis and practice suggestions
  *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log
