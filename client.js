@@ -16,6 +16,7 @@
  *   student-model.js weighted Bayesian observation updates and replay
  *   review-scheduler.js elapsed-time review windows
  *   review-request.js local review request formatter
+ *   adaptive-selection.js local next-question ranking
  *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log
@@ -341,7 +342,29 @@ const zh = {
   'analytics.asideExplain': '每次提交都会记入本机学习记录；首次作答、重做与错题重练分开统计。',
   'analytics.asideAllTime': '以下指标按全部本地历史计算。',
   'analytics.privacyNote': '学习记录只保存在当前浏览器，不上传、不同步、不做遥测。',
-  'review.title': '知识状态与复习',
+  'recommend.title': '推荐下一题',
+  'recommend.subject': '推荐学科',
+  'recommend.all': '全部学科',
+  'recommend.position': '候选 {n} / {total}',
+  'recommend.question': '第 {n} 题',
+  'recommend.skill': '知识点',
+  'recommend.targeted': '针对潜在误区',
+  'recommend.general': '常规知识验证',
+  'recommend.reason.failure': '上次独立作答有误，换一道题看看是否能独立解决。',
+  'recommend.reason.overdue': '这个知识点已过复习窗口，适合现在回顾。',
+  'recommend.reason.due': '现在是这个知识点的复习时间。',
+  'recommend.reason.diagnostic': '独立证据不足，试试这道单知识点题。',
+  'recommend.reason.new': '尚无这个知识点的练习记录，可以从这里开始。',
+  'recommend.reason.upcoming': '还未到复习时间，可提前练习，也可以等到复习时再做。',
+  'recommend.start': '开始练习',
+  'recommend.another': '换一道',
+  'recommend.details': '如何选出这道题？',
+  'recommend.gain': '预计信息增益约 {bits} 比特，表示作答可能减少多少模型不确定性。',
+  'recommend.noGain': '当前没有足够证据估计信息增益。',
+  'recommend.limits': '推荐参考本机保留的练习证据和复习计划。模型假设未经校准，不能预测实际学习效果。',
+  'recommend.request': '暂无合适的新题。可在下方勾选知识点并复制复习出题请求，或返回题集自行选题。',
+  'recommend.manual': '暂无合适的新题。可返回题集自行选题，或请出题助手生成带单个知识点标签的新题。',
+  'review.dashboardTitle': '知识状态与复习',
   'review.limits': '基于本机保留的全部记录，不受下方统计周期影响。历史裁剪会改变结果。BKT 使用未经校准的假设，估计值不代表实际正确率或已掌握。到期后 24 小时内可按期复习。',
   'review.exclusions': '无稳定标签 {untagged} 次，排除 {excluded} 次（含多知识点 {multi} 次），无效 {invalid} 次，重复记录 {duplicate} 次。',
   'review.multi': '综合题难以归因，未更新估计。请分别选择相关知识点，生成单知识点验证题。',
@@ -664,7 +687,29 @@ const en = {
   'analytics.asideExplain': 'Each submission is recorded locally; first attempts, retries, and mistake reviews are counted separately.',
   'analytics.asideAllTime': 'These figures use all local history.',
   'analytics.privacyNote': 'Learning history stays in this browser only; no upload, sync, or telemetry.',
-  'review.title': 'Knowledge estimates and review',
+  'recommend.title': 'Recommended next question',
+  'recommend.subject': 'Subject for suggestions',
+  'recommend.all': 'All subjects',
+  'recommend.position': 'Suggestion {n} of {total}',
+  'recommend.question': 'Question {n}',
+  'recommend.skill': 'Skill',
+  'recommend.targeted': 'Checks a possible misconception',
+  'recommend.general': 'General skill check',
+  'recommend.reason.failure': 'Your last independent answer was incorrect. Try applying the skill to a different question.',
+  'recommend.reason.overdue': 'The review window has passed. Revisit this skill now.',
+  'recommend.reason.due': 'This skill is due for review.',
+  'recommend.reason.diagnostic': 'Independent evidence is limited. Try this single-skill question.',
+  'recommend.reason.new': 'No practice is recorded for this skill yet. Start here.',
+  'recommend.reason.upcoming': 'Review is coming up. Practice early or wait until it is due.',
+  'recommend.start': 'Start practice',
+  'recommend.another': 'Another question',
+  'recommend.details': 'How was this question chosen?',
+  'recommend.gain': 'Expected information gain is about {bits} bits, an estimate of how much the answer could reduce model uncertainty.',
+  'recommend.noGain': 'There is too little evidence to estimate information gain.',
+  'recommend.limits': 'Suggestions use retained local evidence and the review schedule. The model uses uncalibrated assumptions and cannot predict learning outcomes.',
+  'recommend.request': 'No suitable new question yet. Select skills below to copy a review request, or choose a question from your decks.',
+  'recommend.manual': 'No suitable new question yet. Choose from your decks or ask the quiz assistant for new questions tagged with one skill each.',
+  'review.dashboardTitle': 'Knowledge estimates and review',
   'review.limits': 'Based on all retained local history, regardless of the period below. Pruning can change results. BKT estimates use uncalibrated assumptions and do not measure accuracy or prove mastery. The due window lasts 24 hours.',
   'review.exclusions': 'Untagged {untagged} · Excluded {excluded} (including {multi} multi-skill) · Invalid {invalid} · Duplicates {duplicate}',
   'review.multi': 'Multi-skill answers cannot reliably identify one skill. They do not update estimates. Select the relevant skills for separate checks.',
@@ -1546,6 +1591,26 @@ const CSS = `
 }
 .dshq-learning-periods { align-items: center; }
 
+.dshq-recommend { border-inline-start: 3px solid var(--dsw-alias-brand-primary); overflow-wrap: anywhere; }
+.dshq-recommend-subject {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
+  font-size: 12px; color: var(--dsw-alias-label-secondary);
+}
+.dshq-recommend-subject select {
+  font: inherit; max-width: min(100%, 20ch); min-width: 0; padding: 5px 7px; border-radius: 7px;
+  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+.dshq-recommend-subject select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dshq-recommend-body { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; }
+.dshq-recommend-name, .dshq-recommend-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.dshq-recommend-name { font-size: 15px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dshq-recommend-meta, .dshq-recommend-details { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.dshq-recommend-body p { margin: 0; }
+.dshq-recommend-details p { margin: 6px 0 0; line-height: 1.6; }
+.dshq-recommend-details summary { cursor: pointer; width: fit-content; }
+.dshq-recommend-details summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+
 .dshq-review-list { list-style: none; padding: 0; margin: 0; }
 .dshq-review-row {
   display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;
@@ -2207,7 +2272,7 @@ function latexPlainText(value) {
  * React state.
  *
  * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
- * toggleCollapsedFolder, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
@@ -2263,6 +2328,12 @@ function toggleCollapsedFolder(collapsed, key) {
   return current.includes(normalized)
     ? current.filter((item) => item !== normalized)
     : [...current, normalized]
+}
+
+// IDs can coincide with inherited object properties.
+function storedQuizAnswer(answers, deckId, questionId) {
+  const state = answers && Object.hasOwn(answers, deckId) ? answers[deckId] : null
+  return state && Object.hasOwn(state, questionId) ? state[questionId] : undefined
 }
 
 function withoutDeckAnswers(answers, deckId) {
@@ -4454,14 +4525,20 @@ function countQuestionAttempts(attempts, deckId, questionId, questionVersion) {
 
 // Replay retained observations once for both long-term views. A dashboard
 // period must never erase a previous exposure or restart a review interval.
-function buildStudentReviewView(attempts, now) {
-  const { evidence, counts, retained, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
+function buildQuizStudyContext(attempts, now, diagnosisPolicy) {
+  const unresolvedIds = new Set()
+  const { evidence, counts, retained, exposures, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
   const models = new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row]))
   // Rank only the IDs already attributed to this skill. Use the full history
   // here so the three-target request limit favors unresolved misconceptions.
-  if (evidence.some(item => item.misconceptionIds.length)) {
-    const aggregates = aggregateMisconceptions(deriveMisconceptionEvidence(retained))
-    const { targets } = buildMisconceptionReviewPlan(aggregates)
+  // Older questions may carry misconception IDs without a knowledge tag.
+  // They can guide verification, but must never create a BKT estimate.
+  if (retained.some(item => !item.isCorrect && item.misconceptionIds.length)) {
+    const aggregates = aggregateMisconceptions(deriveMisconceptionEvidence(retained), diagnosisPolicy)
+    const { targets } = buildMisconceptionReviewPlan(aggregates, diagnosisPolicy)
+    for (const target of targets) {
+      if (target.state !== 'improving') unresolvedIds.add(target.id)
+    }
     const rank = new Map(targets.map((target, index) => [target.id, index]))
     for (const model of models.values()) {
       model.misconceptionReferences.sort((a, b) =>
@@ -4479,7 +4556,11 @@ function buildStudentReviewView(attempts, now) {
     const boundary = row.nextReviewAt + (row.status === 'due' ? REVIEW_DAY_MS : 0)
     refreshAt = Math.min(refreshAt ?? Infinity, boundary)
   }
-  return { rows, counts: { ...counts, future }, refreshAt }
+  return { student: { rows, counts: { ...counts, future }, refreshAt }, unresolvedIds, exposures }
+}
+
+function buildStudentReviewView(attempts, now) {
+  return buildQuizStudyContext(attempts, now).student
 }
 
 function analyticsIsAttempt(value) {
@@ -5237,7 +5318,9 @@ function analyticsCompareHistoryAttempts(left, right) {
  * storage or duplicates ordering rules.
  *
  * options: { now = Date.now(), period = 'all', topicSort = 'weakness', decks = [],
- * diagnosisPolicy }.
+ * diagnosisPolicy, answers, excludedKeys, recommendationSubject = null }.
+ * - Recommendation eligibility uses all valid exposures, regardless of
+ *   the selected period. A subject filter only narrows the candidate pool.
  * The flat attempts are validated first; invalid input yields empty arrays.
  * - `filtered` is `attempts` in the selected period.
  * - `summary` and `topics` choose first attempts from the full validated
@@ -5252,7 +5335,7 @@ function analyticsCompareHistoryAttempts(left, right) {
  * - `isEmpty` reflects the full validated history, not the period slice.
  *
  * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
- * diagnosis, student, historyRows, isEmpty }`; nothing is mutated.
+ * diagnosis, student, recommendations, historyRows, isEmpty }`; nothing is mutated.
  */
 function buildQuizDashboardView(attempts, options = {}) {
   const {
@@ -5260,6 +5343,9 @@ function buildQuizDashboardView(attempts, options = {}) {
     period = 'all',
     topicSort = 'weakness',
     decks = [],
+    answers,
+    excludedKeys,
+    recommendationSubject = null,
     diagnosisPolicy,
   } = options || {}
   const safeAttempts = analyticsValidAttempts(attempts)
@@ -5274,6 +5360,11 @@ function buildQuizDashboardView(attempts, options = {}) {
     ...(diagnosisPolicy !== undefined ? { policy: diagnosisPolicy } : {}),
   })
   const historyRows = filtered.slice().sort(analyticsCompareHistoryAttempts)
+  const { student, unresolvedIds, exposures } = buildQuizStudyContext(attempts, now, diagnosisPolicy)
+  const recommendations = selectAdaptiveQuestions({
+    decks, attempts: exposures, answers, excludedKeys, student, unresolvedIds,
+    subject: recommendationSubject,
+  })
   return {
     attempts: safeAttempts,
     filtered,
@@ -5282,7 +5373,8 @@ function buildQuizDashboardView(attempts, options = {}) {
     topics,
     misconceptions,
     diagnosis,
-    student: buildStudentReviewView(attempts, now),
+    student,
+    recommendations,
     historyRows,
     isEmpty: safeAttempts.length === 0,
   }
@@ -6557,13 +6649,18 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
  * lookup: editing a question cannot retroactively relabel an observation.
  */
 
+// Selection and replay must agree about what can count as a fresh task.
+function quizNovelVariant(type) {
+  return ['structural', 'inverse', 'counterexample', 'transfer'].includes(type)
+}
+
 function deriveQuizEvidence(attempts, now = Infinity) {
   const evidence = []
   const counts = { untagged: 0, excluded: 0, invalid: 0, duplicate: 0, multi: 0 }
   const seen = new Set()
   const ordered = []
   let firstFutureAt = null
-  let future = 0
+  const futureAttempts = []
   for (const raw of Array.isArray(attempts) ? attempts : []) {
     const attempt = normalizeAttempt(raw)
     // Only canonical flat v1/v2 projections. In particular, do not silently
@@ -6579,7 +6676,7 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     }
     seen.add(attempt.id) // first retained event wins, as in parseHistory
     if (attempt.submittedAt > now) {
-      future++
+      futureAttempts.push(attempt)
       firstFutureAt = Math.min(firstFutureAt ?? Infinity, attempt.submittedAt)
       continue
     }
@@ -6603,7 +6700,7 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     const multi = attempt.knowledgeIds.length > 1
     if (multi) counts.multi++
     const variantType = attempt.variant?.type ?? null
-    const novel = ['structural', 'inverse', 'counterexample', 'transfer'].includes(variantType)
+    const novel = quizNovelVariant(variantType)
     let reason = 'independent'
     if (multi) reason = 'multi-knowledge'
     else if (attempt.explanationViewedBefore) reason = 'explanation-viewed'
@@ -6642,7 +6739,10 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     }
     if (reason !== 'independent') counts.excluded++
   }
-  return { evidence, counts, retained: ordered, firstFutureAt, future }
+  // Even an attempt with a clock ahead of ours exposes the answer. It can
+  // disqualify a recommendation without advancing the model or the schedule.
+  const exposures = futureAttempts.length ? ordered.concat(futureAttempts) : ordered
+  return { evidence, counts, retained: ordered, exposures, firstFutureAt, future: futureAttempts.length }
 }
 
 /**
@@ -6900,6 +7000,118 @@ function buildReviewGenerationRequest(rows, { language = 'zh' } = {}) {
     data,
     '```',
   ].join('\n')
+}
+
+/**
+ * @module adaptive-selection
+ * Local ranking of independent tasks. Only metadata leaves this selector.
+ * No grading, storage access or writes to the model or schedule.
+ */
+
+function adaptiveBinaryEntropy(p) {
+  return p === 0 || p === 1 ? 0 : -p * Math.log2(p) - (1 - p) * Math.log2(1 - p)
+}
+
+// I(mastery; answer) = H(answer) - E[H(answer | mastery)], in bits.
+// This measures expected uncertainty reduction under BKT, not learning gain.
+function bktInformationGain(p, parameters = {}) {
+  bktProbability(p, 'p')
+  const { g, s } = bktParameters(parameters)
+  if (p === 0 || p === 1) return 0
+  const correct = p * (1 - s) + (1 - p) * g
+  const gain = adaptiveBinaryEntropy(correct)
+    - p * adaptiveBinaryEntropy(s) - (1 - p) * adaptiveBinaryEntropy(g)
+  return Math.min(1, Math.max(0, gain))
+}
+
+const ADAPTIVE_PRIORITIES = Object.freeze(['failure', 'overdue', 'due', 'diagnostic', 'new', 'upcoming'])
+
+function adaptiveReason(row) {
+  if (!row) return 'new'
+  if (row.reviewReason === 'independent_failure') return 'failure'
+  return ['overdue', 'due', 'upcoming'].includes(row.status) ? row.status : 'diagnostic'
+}
+
+function selectAdaptiveQuestions({
+  decks = [], attempts = [], answers = {}, student, unresolvedIds = new Set(), excludedKeys = new Set(),
+  subject = null,
+} = {}) {
+  if (!Array.isArray(decks)) return []
+  const rows = new Map()
+  for (const row of Array.isArray(student?.rows) ? student.rows : []) {
+    if (row?.knowledgeId) rows.set(row.knowledgeId, row)
+  }
+  const blocked = new Set(excludedKeys)
+  const families = new Set()
+  function markFamily(item) {
+    if (!item.variantFamilyId || !Array.isArray(item.knowledgeIds)) return
+    for (const id of item.knowledgeIds) families.add(JSON.stringify([id, item.variantFamilyId]))
+  }
+  for (const attempt of Array.isArray(attempts) ? attempts : []) {
+    if (!attempt?.deckId || !attempt.questionId) continue
+    blocked.add(JSON.stringify([attempt.deckId, attempt.questionId]))
+    markFamily(attempt)
+  }
+  // A saved answer may outlive a pruned event, and a deck revision may add
+  // family metadata. Check exposure across all folders before filtering.
+  for (const deck of decks) {
+    if (!deck?.id || !Array.isArray(deck.questions)) continue
+    for (const question of deck.questions) {
+      if (!question?.id) continue
+      const key = JSON.stringify([deck.id, question.id])
+      if (blocked.has(key) || storedQuizAnswer(answers, deck.id, question.id) !== undefined) {
+        blocked.add(key)
+        markFamily(question)
+      }
+    }
+  }
+
+  const priorGain = bktInformationGain(bktParameters().p0)
+  function compare(a, b) {
+    return ADAPTIVE_PRIORITIES.indexOf(a.reason) - ADAPTIVE_PRIORITIES.indexOf(b.reason)
+      || Number(!!b.verificationTarget) - Number(!!a.verificationTarget)
+      || (b.informationGain ?? priorGain) - (a.informationGain ?? priorGain)
+      || learningCoreCompareCodePoints(a.knowledgeId, b.knowledgeId)
+      || learningCoreCompareCodePoints(a.deckId, b.deckId)
+      || learningCoreCompareCodePoints(a.questionId, b.questionId)
+  }
+  const best = new Map()
+  for (const deck of decks) {
+    if (typeof deck?.id !== 'string' || !deck.id.trim() || !Array.isArray(deck.questions)) continue
+    const folder = folderKeyOf(deck)
+    if (subject !== null && folder !== subject) continue
+    for (const [questionIndex, question] of deck.questions.entries()) {
+      if (typeof question?.id !== 'string' || !question.id.trim()) continue
+      if (!Array.isArray(question.knowledgeIds) || question.knowledgeIds.length !== 1) continue
+      const [knowledgeId] = question.knowledgeIds
+      if (typeof knowledgeId !== 'string' || !HISTORY_STABLE_ID_PATTERN.test(knowledgeId)) continue
+      if (blocked.has(JSON.stringify([deck.id, question.id]))) continue
+      if (question.variantFamilyId && families.has(JSON.stringify([knowledgeId, question.variantFamilyId]))
+        && !quizNovelVariant(question.variant?.type)) continue
+      const targets = Array.isArray(question.verificationTargets) ? question.verificationTargets : []
+      const verificationTarget = targets.filter(id => typeof id === 'string'
+        && HISTORY_STABLE_ID_PATTERN.test(id) && unresolvedIds.has(id)).sort(learningCoreCompareCodePoints)[0] ?? null
+      // The BKT observation model is skill-specific, not item-specific.
+      // Reuse the score even when the prior candidate is replaced.
+      const previous = best.get(knowledgeId)
+      const row = rows.get(knowledgeId)
+      const p = row?.masteryEstimate
+      const candidate = {
+        deckId: deck.id,
+        questionId: question.id,
+        questionIndex,
+        deckTitle: typeof deck.title === 'string' ? deck.title : '',
+        subject: folder,
+        knowledgeId,
+        reason: adaptiveReason(row),
+        verificationTarget,
+        informationGain: previous ? previous.informationGain
+          : Number.isFinite(p) && p >= 0 && p <= 1 ? bktInformationGain(p) : null,
+      }
+      if (!previous || compare(candidate, previous) < 0) best.set(knowledgeId, candidate)
+    }
+  }
+  return [...best.values()].sort(compare).slice(0, 3)
 }
 window.__ModuleLoader__.load({
   id: 'dsh-quiz-tutorial',
@@ -8334,6 +8546,46 @@ function MermaidDiagram({ code, t }) {
       return { current, copy, copyRequest, reset: () => setEntry(null) }
     }
 
+    // Rotating a suggestion stays local to this card. It neither replays the
+    // history nor records an attempt. Do not render the target misconception,
+    // question text, choices or answers before practice.
+    function LearningRecommendation({ items, canRequest, onOpenQuestion, t }) {
+      const [index, setIndex] = useState(0)
+      if (!items.length) {
+        return h('p', { className: 'dshq-learning-section-note', role: 'status' },
+          t(canRequest ? 'recommend.request' : 'recommend.manual'))
+      }
+      const item = items[index]
+      const gain = Number.isFinite(item.informationGain)
+        ? t('recommend.gain', { bits: item.informationGain.toFixed(2) })
+        : t('recommend.noGain')
+      return h(React.Fragment, null,
+        h('div', { className: 'dshq-recommend-body', 'aria-live': 'polite', 'aria-atomic': true },
+          h('div', { className: 'dshq-recommend-name' },
+            h(MathText, { text: item.deckTitle || item.deckId, t, inline: true }),
+            h('span', { className: 'dshq-tag' }, t('recommend.question', { n: item.questionIndex + 1 })),
+            h('span', { className: 'dshq-learning-section-note' },
+              t('recommend.position', { n: index + 1, total: items.length }))),
+          h('div', { className: 'dshq-recommend-meta' },
+            item.subject ? h('span', null, item.subject) : null,
+            h('span', null, t('recommend.skill'), ' ', item.knowledgeId),
+            h('span', null, t(item.verificationTarget ? 'recommend.targeted' : 'recommend.general'))),
+          h('p', null, t('recommend.reason.' + item.reason))),
+        h('div', { className: 'dshq-learning-actions' },
+          h('button', {
+            type: 'button', className: 'dshq-button is-primary',
+            disabled: typeof onOpenQuestion !== 'function',
+            onClick: () => onOpenQuestion(item.deckId, item.questionId),
+          }, t('recommend.start')),
+          items.length > 1 ? h('button', {
+            type: 'button', className: 'dshq-button',
+            onClick: () => setIndex(previous => (previous + 1) % items.length),
+          }, t('recommend.another')) : null),
+        h('details', { className: 'dshq-recommend-details' },
+          h('summary', null, t('recommend.details')),
+          h('p', null, gain, ' ', t('recommend.limits'))))
+    }
+
     function learningReviewRow(row, selected, onToggle, t) {
       const id = row.knowledgeId
       const checked = selected.has(id)
@@ -8396,7 +8648,7 @@ function MermaidDiagram({ code, t }) {
       }
 
       return h('section', { className: 'dshq-learning-section dshq-review' },
-        h('h3', { className: 'dshq-learning-section-title' }, t('review.title')),
+        h('h3', { className: 'dshq-learning-section-title' }, t('review.dashboardTitle')),
         h('p', { className: 'dshq-learning-section-note' }, t('review.limits')),
         h('p', { className: 'dshq-learning-section-note' }, t('review.exclusions', counts)),
         counts.future ? h('p', { className: 'dshq-learning-section-note' },
@@ -8543,11 +8795,18 @@ function MermaidDiagram({ code, t }) {
      * is pure presentation plus local view state (period, sort, pagination,
      * copy/clear status).  It never touches storage itself.
      */
-    function LearningDashboard({ attempts, decks, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
+    function LearningDashboard({ attempts, decks, answers, excludedKeys, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
       const now = Date.now()
       const safeAttempts = Array.isArray(attempts) ? attempts : []
       const safeDecks = Array.isArray(decks) ? decks : []
       const [period, setPeriod] = useState('all')
+      const subjects = useMemo(() => groupDecks(safeDecks).map(group => group.key), [safeDecks])
+      const [selectedSubject, setSelectedSubject] = useState(null)
+      const recommendationSubject = subjects.length > 1 && subjects.includes(selectedSubject)
+        ? selectedSubject : null
+      useEffect(() => {
+        if (recommendationSubject !== selectedSubject) setSelectedSubject(null)
+      }, [recommendationSubject, selectedSubject])
       const [topicSort, setTopicSort] = useState('weakness')
       const [topicLimit, setTopicLimit] = useState(20)
       const [historyLimit, setHistoryLimit] = useState(30)
@@ -8576,8 +8835,12 @@ function MermaidDiagram({ code, t }) {
         period,
         topicSort,
         decks: safeDecks,
+        answers,
+        excludedKeys,
+        recommendationSubject,
       })
       useReviewRefresh(view.student.refreshAt)
+      const suggestions = view.recommendations.slice(0, 3)
       const summary = view.summary
       const topics = Array.isArray(view.topics) ? view.topics : []
       const misconceptions = Array.isArray(view.misconceptions) ? view.misconceptions : []
@@ -8828,6 +9091,22 @@ function MermaidDiagram({ code, t }) {
       return h('div', { className: 'dshq-notebook dshq-learning' },
         topbar,
         warnings,
+        h('section', { className: 'dshq-learning-section dshq-recommend' },
+          h('div', { className: 'dshq-learning-section-head' },
+            h('h3', { className: 'dshq-learning-section-title' }, t('recommend.title')),
+            subjects.length > 1 ? h('label', { className: 'dshq-recommend-subject' },
+              t('recommend.subject'),
+              h('select', {
+                // Use indices so an empty subject stays distinct from "all".
+                value: recommendationSubject === null ? '' : String(subjects.indexOf(recommendationSubject)),
+                onChange: event => setSelectedSubject(subjects[event.target.value] ?? null),
+              }, h('option', { value: '' }, t('recommend.all')),
+              subjects.map((subject, i) => h('option', { key: subject, value: String(i) },
+                subject || t('folder.uncategorized'))))) : null),
+          h(LearningRecommendation, {
+            key: JSON.stringify([recommendationSubject, suggestions.map(item => [item.deckId, item.questionId])]),
+            items: suggestions, canRequest: view.student.rows.length > 0, onOpenQuestion, t,
+          })),
         !isEmpty && view.student ? h(LearningReview, { student: view.student, attempts, decks, t }) : null,
         periodButtons,
         isEmpty
@@ -9013,10 +9292,9 @@ function MermaidDiagram({ code, t }) {
         let done = 0
         let total = 0
         for (const deck of group.decks) {
-          const state = answers[deck.id] ?? {}
           for (const item of deck.questions) {
             total += 1
-            if (state[item.id] !== undefined) done += 1
+            if (storedQuizAnswer(answers, deck.id, item.id) !== undefined) done += 1
           }
         }
         return { ...group, done, total }
@@ -9051,16 +9329,14 @@ function MermaidDiagram({ code, t }) {
           : null)
       const displayIndex = queue ? queue.index : qi
       const displayTotal = queue ? queueItems.length : (currentDeck ? currentDeck.questions.length : 0)
-      const deckAnswers = currentDeck ? (answers[currentDeck.id] ?? {}) : {}
-      const activeAnswers = practiceDeck ? (answers[practiceDeck.id] ?? {}) : {}
-      const picked = question && activeAnswers[question.id] !== undefined ? activeAnswers[question.id] : null
+      const picked = question ? storedQuizAnswer(answers, practiceDeck.id, question.id) ?? null : null
       const multi = question ? isMultiAnswer(question) : false
       const questionKey = question && practiceDeck ? `${practiceDeck.id}::${question.id}` : null
       const draftPicks = multi && picked === null && draft.key === questionKey ? draft.picks : []
 
       const deckStats = currentDeck
         ? currentDeck.questions.reduce((stats, item) => {
-          const value = deckAnswers[item.id]
+          const value = storedQuizAnswer(answers, currentDeck.id, item.id)
           if (value !== undefined) {
             stats.answered += 1
             if (isCorrectAnswer(item, value)) stats.correct += 1
@@ -9073,7 +9349,7 @@ function MermaidDiagram({ code, t }) {
         ? queue.items.reduce((stats, item) => {
           const resolved = resolveQueueItem(decks, item)
           if (!resolved) return stats
-          const value = answers[resolved.deck.id]?.[item.qid]
+          const value = storedQuizAnswer(answers, resolved.deck.id, item.qid)
           if (value === undefined) return stats
           stats.answered += 1
           if (isCorrectAnswer(resolved.question, value)) stats.correct += 1
@@ -9193,8 +9469,7 @@ function MermaidDiagram({ code, t }) {
           }
         }
         setAnswers((previous) => {
-          const deckState = { ...(previous[deck.id] ?? {}) }
-          deckState[item.id] = stored
+          const deckState = { ...(previous[deck.id] ?? {}), [item.id]: stored }
           return { ...previous, [deck.id]: deckState }
         })
         setMistakes((previous) => {
@@ -9702,9 +9977,21 @@ function MermaidDiagram({ code, t }) {
         || historyError !== null
         || historyNotice !== null
         || hasHistoryData()
+      // Retrying can clear an answer even though its solution is known.
+      const excludedKeys = new Set()
+      if (view === 'analytics') {
+        for (const keys of [Object.keys(mistakes), submittedRef.current, retryKeysRef.current, explanationSeenRef.current]) {
+          for (const key of keys) {
+            const parts = splitMistakeKey(key)
+            if (parts) excludedKeys.add(JSON.stringify(parts))
+          }
+        }
+      }
       const analyticsMain = h('main', { className: 'dshq-main', ref: mainRef },
         h(LearningDashboard, {
           attempts: history,
+          answers,
+          excludedKeys,
           decks,
           t,
           historyError,
@@ -9747,8 +10034,7 @@ function MermaidDiagram({ code, t }) {
       }
 
       const renderDeckRow = (deck) => {
-        const state = answers[deck.id] ?? {}
-        const done = deck.questions.reduce((count, item) => (state[item.id] !== undefined ? count + 1 : count), 0)
+        const done = deck.questions.reduce((count, item) => (storedQuizAnswer(answers, deck.id, item.id) !== undefined ? count + 1 : count), 0)
         return h('div', { key: deck.id, className: 'dshq-deck-row' },
           h('button', {
             type: 'button',
@@ -9839,10 +10125,10 @@ function MermaidDiagram({ code, t }) {
           return {
             key: mistakeKey(item.deckId, item.qid),
             question: resolved ? resolved.question : null,
-            value: resolved ? answers[resolved.deck.id]?.[item.qid] : undefined,
+            value: resolved ? storedQuizAnswer(answers, resolved.deck.id, item.qid) : undefined,
           }
         })
-        : currentDeck.questions.map((item) => ({ key: item.id, question: item, value: deckAnswers[item.id] }))
+        : currentDeck.questions.map((item) => ({ key: item.id, question: item, value: storedQuizAnswer(answers, currentDeck.id, item.id) }))
 
       const practiceMain = h('main', { className: 'dshq-main', ref: mainRef },
         h('div', { className: 'dshq-main-inner' },
@@ -9914,6 +10200,13 @@ function MermaidDiagram({ code, t }) {
                     disabled: draftPicks.length < 2,
                     onClick: submitPicks,
                   }, t('quiz.submit')))
+                : null,
+              picked !== null && !queue
+                ? h('div', { className: 'dshq-submit-row' },
+                  h('button', {
+                    type: 'button', className: 'dshq-button',
+                    onClick: () => setView('analytics'),
+                  }, h(StatsIcon, { size: 14 }), t('recommend.title')))
                 : null,
               allDone
                 ? h('div', { className: 'dshq-summary' },

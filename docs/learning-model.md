@@ -1,5 +1,10 @@
 # Learning model and local history
 
+In v1.5, `buildQuizDashboardView(...).recommendations` uses the same retained
+observations as the student model. Valid attempts dated in the future count
+only as prior exposure until their timestamp. The optional subject filter
+limits candidate questions, never the evidence set. See [selection rules](adaptive-selection.md).
+
 The v1.4 [student model and schedule](student-model.md) are derived from the
 full retained flat projection. `buildQuizDashboardView(...).student` contains
 the joined model and schedule rows plus exclusion counts. Period filters still

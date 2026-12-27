@@ -153,10 +153,9 @@
         let done = 0
         let total = 0
         for (const deck of group.decks) {
-          const state = answers[deck.id] ?? {}
           for (const item of deck.questions) {
             total += 1
-            if (state[item.id] !== undefined) done += 1
+            if (storedQuizAnswer(answers, deck.id, item.id) !== undefined) done += 1
           }
         }
         return { ...group, done, total }
@@ -191,16 +190,14 @@
           : null)
       const displayIndex = queue ? queue.index : qi
       const displayTotal = queue ? queueItems.length : (currentDeck ? currentDeck.questions.length : 0)
-      const deckAnswers = currentDeck ? (answers[currentDeck.id] ?? {}) : {}
-      const activeAnswers = practiceDeck ? (answers[practiceDeck.id] ?? {}) : {}
-      const picked = question && activeAnswers[question.id] !== undefined ? activeAnswers[question.id] : null
+      const picked = question ? storedQuizAnswer(answers, practiceDeck.id, question.id) ?? null : null
       const multi = question ? isMultiAnswer(question) : false
       const questionKey = question && practiceDeck ? `${practiceDeck.id}::${question.id}` : null
       const draftPicks = multi && picked === null && draft.key === questionKey ? draft.picks : []
 
       const deckStats = currentDeck
         ? currentDeck.questions.reduce((stats, item) => {
-          const value = deckAnswers[item.id]
+          const value = storedQuizAnswer(answers, currentDeck.id, item.id)
           if (value !== undefined) {
             stats.answered += 1
             if (isCorrectAnswer(item, value)) stats.correct += 1
@@ -213,7 +210,7 @@
         ? queue.items.reduce((stats, item) => {
           const resolved = resolveQueueItem(decks, item)
           if (!resolved) return stats
-          const value = answers[resolved.deck.id]?.[item.qid]
+          const value = storedQuizAnswer(answers, resolved.deck.id, item.qid)
           if (value === undefined) return stats
           stats.answered += 1
           if (isCorrectAnswer(resolved.question, value)) stats.correct += 1
@@ -333,8 +330,7 @@
           }
         }
         setAnswers((previous) => {
-          const deckState = { ...(previous[deck.id] ?? {}) }
-          deckState[item.id] = stored
+          const deckState = { ...(previous[deck.id] ?? {}), [item.id]: stored }
           return { ...previous, [deck.id]: deckState }
         })
         setMistakes((previous) => {
@@ -842,9 +838,21 @@
         || historyError !== null
         || historyNotice !== null
         || hasHistoryData()
+      // Retrying can clear an answer even though its solution is known.
+      const excludedKeys = new Set()
+      if (view === 'analytics') {
+        for (const keys of [Object.keys(mistakes), submittedRef.current, retryKeysRef.current, explanationSeenRef.current]) {
+          for (const key of keys) {
+            const parts = splitMistakeKey(key)
+            if (parts) excludedKeys.add(JSON.stringify(parts))
+          }
+        }
+      }
       const analyticsMain = h('main', { className: 'dshq-main', ref: mainRef },
         h(LearningDashboard, {
           attempts: history,
+          answers,
+          excludedKeys,
           decks,
           t,
           historyError,
@@ -887,8 +895,7 @@
       }
 
       const renderDeckRow = (deck) => {
-        const state = answers[deck.id] ?? {}
-        const done = deck.questions.reduce((count, item) => (state[item.id] !== undefined ? count + 1 : count), 0)
+        const done = deck.questions.reduce((count, item) => (storedQuizAnswer(answers, deck.id, item.id) !== undefined ? count + 1 : count), 0)
         return h('div', { key: deck.id, className: 'dshq-deck-row' },
           h('button', {
             type: 'button',
@@ -979,10 +986,10 @@
           return {
             key: mistakeKey(item.deckId, item.qid),
             question: resolved ? resolved.question : null,
-            value: resolved ? answers[resolved.deck.id]?.[item.qid] : undefined,
+            value: resolved ? storedQuizAnswer(answers, resolved.deck.id, item.qid) : undefined,
           }
         })
-        : currentDeck.questions.map((item) => ({ key: item.id, question: item, value: deckAnswers[item.id] }))
+        : currentDeck.questions.map((item) => ({ key: item.id, question: item, value: storedQuizAnswer(answers, currentDeck.id, item.id) }))
 
       const practiceMain = h('main', { className: 'dshq-main', ref: mainRef },
         h('div', { className: 'dshq-main-inner' },
@@ -1054,6 +1061,13 @@
                     disabled: draftPicks.length < 2,
                     onClick: submitPicks,
                   }, t('quiz.submit')))
+                : null,
+              picked !== null && !queue
+                ? h('div', { className: 'dshq-submit-row' },
+                  h('button', {
+                    type: 'button', className: 'dshq-button',
+                    onClick: () => setView('analytics'),
+                  }, h(StatsIcon, { size: 14 }), t('recommend.title')))
                 : null,
               allDone
                 ? h('div', { className: 'dshq-summary' },
