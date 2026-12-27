@@ -1,0 +1,206 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  HISTORY_KEY, collectElements, hasRawHtmlProp, loadClient, memoryStorage,
+  sampleDeck, sampleQuestion, textContent,
+} from './learning-helpers.mjs'
+
+const ACTIVE = 'dsh-teacher:activeCourse'
+const PROGRESS = 'dsh-quiz:state:v1'
+const settle = () => new Promise(resolve => setImmediate(resolve))
+const elements = (tree, type) => collectElements(tree, item => item.type === type)
+const component = (tree, name) => collectElements(tree, item => item.type?.name === name)[0]
+const action = (tree, text) => elements(tree, 'button').find(item => textContent(item) === text)
+
+function fixture() {
+  const course = {
+    id: 'os', title: 'Operating systems', subjectAliases: ['OS'],
+    description: '<img src=x> private course', deckIds: ['intro'], materials: [],
+  }
+  const intro = sampleDeck({
+    id: 'intro', title: 'Paging', subject: 'OS', notes: [{ title: 'Read', body: 'Course note' }],
+    questions: [
+      sampleQuestion({ id: 'first', knowledgeIds: ['os.first'] }),
+      sampleQuestion({ id: 'later', knowledgeIds: ['os.next'] }),
+    ],
+  })
+  const other = sampleDeck({ id: 'extra', subject: 'Math', title: 'Linear algebra' })
+  return { ok: true, courses: [course], decks: [intro, other], unassigned: ['extra'], errors: [] }
+}
+
+function mount({ language = 'zh', initial = {}, respond = () => fixture() } = {}) {
+  const calls = []
+  const memory = memoryStorage({ initial })
+  const client = loadClient({
+    memory,
+    fetch: async (url, options) => {
+      calls.push({ url, options })
+      const result = await respond(url, options)
+      return { ok: result.ok, json: async () => result }
+    },
+  })
+  const labels = client.run(language)
+  const t = (key, params = {}) => {
+    assert.equal(typeof labels[key], 'string', 'missing ' + language + ' string ' + key)
+    return labels[key].replace(/\{(\w+)\}/g, (_, name) => String(params[name]))
+  }
+
+  // The shell only needs a mount effect. Render module boundaries without
+  // mounting a second application or writing QuizPage's own progress.
+  const state = new Map()
+  let slots, cursor
+  const effects = []
+  const react = {
+    createElement: (type, props, ...children) => ({ type, props: props ?? {}, children }),
+    Fragment: 'Fragment',
+    useCallback: fn => fn,
+    useMemo: fn => fn(),
+    useEffect(fn) {
+      if (slots[cursor++] === undefined) {
+        slots[cursor - 1] = true
+        effects.push(fn)
+      }
+    },
+    useRef: value => react.useState(() => ({ current: value }))[0],
+    useState(initialValue) {
+      const store = slots
+      const index = cursor++
+      if (!(index in store)) store[index] = typeof initialValue === 'function' ? initialValue() : initialValue
+      return [store[index], value => {
+        store[index] = typeof value === 'function' ? value(store[index]) : value
+      }]
+    },
+  }
+  const ui = client.config.factory(name => {
+    if (name === 'react') return react
+    if (name === '@deepseek-ai/dsh-client-ui-primitives') return { MarkdownText() {} }
+    throw new Error(name)
+  }).__test
+  function render(type, props) {
+    if (!state.has(type)) state.set(type, [])
+    slots = state.get(type)
+    cursor = 0
+    const tree = type(props)
+    for (const fn of effects.splice(0)) fn()
+    return tree
+  }
+  const page = () => render(ui.TeacherPage, { t, onBack() {} })
+  const form = () => {
+    const node = component(page(), 'TeacherCourseForm')
+    return render(node.type, node.props)
+  }
+  const click = key => {
+    const node = action(page(), t(key)) || elements(page(), 'button')
+      .find(item => elements(item, 'strong').some(title => textContent(title) === t(key)))
+    assert.ok(node, key)
+    assert.notEqual(node.props.disabled, true)
+    node.props.onClick()
+  }
+  page()
+  return { t, calls, memory, page, form, click }
+}
+
+test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
+  const progress = JSON.stringify({ v: 2, answers: { intro: { first: 0 } }, mistakes: {} })
+  const history = JSON.stringify({ schemaVersion: 2, events: [] })
+  for (const language of ['zh', 'en']) {
+    const { page, t, click, calls, memory } = mount({ language, initial: { [PROGRESS]: progress, [HISTORY_KEY]: history } })
+    await settle()
+    const home = page()
+    assert.ok(textContent(home).includes('Linear algebra'))
+    assert.ok(textContent(home).includes(t('teacher.progress', { done: 1, total: 2 })))
+    assert.ok(!action(home, t('teacher.notes')))
+    elements(home, 'button').find(item => textContent(item).includes('Operating systems')).props.onClick()
+    assert.equal(memory.peek(ACTIVE), 'os')
+    assert.equal(hasRawHtmlProp(page()), false)
+    assert.ok(textContent(page()).includes('<img src=x>'))
+    assert.equal(textContent(page()).includes('Linear algebra'), false)
+    click('teacher.begin')
+    const quiz = component(page(), 'QuizPage')
+    assert.equal(quiz.props.course.id, 'os')
+    assert.equal(quiz.props.initialTarget.deckId, 'intro')
+    assert.equal(quiz.props.initialTarget.questionId, 'later')
+    quiz.props.onBack()
+    await settle()
+    assert.equal(calls.length, 2)
+    click('teacher.lab')
+    assert.ok(component(page(), 'LabPage'))
+    click('teacher.notes')
+    const notes = component(page(), 'NotesPage')
+    assert.equal(notes.props.decks.length, 1)
+    assert.equal(notes.props.decks[0].id, 'intro')
+    notes.props.onBack()
+    await settle()
+    click('teacher.courses')
+    assert.equal(memory.peek(ACTIVE), null)
+    click('teacher.allQuiz')
+    assert.equal(component(page(), 'QuizPage').props.course, null)
+    assert.equal(memory.peek(PROGRESS), progress)
+    assert.equal(memory.peek(HISTORY_KEY), history)
+    assert.ok(calls.every(call => call.url.endsWith('/dsh-teacher/courses') && !call.options.body))
+  }
+})
+
+test('a restored course can open notes from deck cards without material files', async () => {
+  const initial = { [ACTIVE]: 'os', [PROGRESS]: JSON.stringify({ answers: { intro: { first: 0, later: 1 } } }) }
+  const { page, t, click } = mount({ initial })
+  await settle()
+  assert.ok(textContent(page()).includes(t('teacher.action.read')))
+  click('teacher.notes')
+  assert.equal(component(page(), 'NotesPage').props.course.id, 'os')
+})
+
+test('stale preference falls back to overview, lab needs no course and works with storage disabled', async () => {
+  const data = { ...fixture(), courses: [], decks: [], unassigned: [] }
+  const { page, t, click, memory } = mount({ initial: { [ACTIVE]: 'deleted' }, respond: () => data })
+  memory.failures.write = true
+  await settle()
+  assert.ok(textContent(page()).includes(t('teacher.empty')))
+  click('teacher.lab')
+  assert.equal(component(page(), 'LabPage').props.course, null)
+  assert.equal(action(page(), t('teacher.notes')), undefined)
+  click('teacher.return')
+  await settle()
+  assert.ok(textContent(page()).includes(t('teacher.courses')))
+})
+
+test('course creation validates IDs, deduplicates aliases and reloads only after the explicit save', async () => {
+  const data = fixture()
+  const { page, click, form, calls, t, memory } = mount({
+    respond: (url, options) => {
+      if (!url.endsWith('/create')) return data
+      data.courses.push({ ...JSON.parse(options.body), deckIds: [], materials: [] })
+      return { ok: true }
+    },
+  })
+  await settle()
+  click('teacher.create')
+  const values = { id: 'nul', title: ' Math ', description: ' ', subjectAliases: 'Math， Algebra, Math' }
+  const submit = () => form().props.onSubmit({
+    preventDefault() {}, currentTarget: { elements: { namedItem: key => ({ value: values[key] }) } },
+  })
+  submit()
+  assert.ok(textContent(form()).includes(t('teacher.invalid')))
+  assert.equal(calls.length, 1)
+  values.id = 'math'
+  submit()
+  submit()
+  await settle()
+  assert.equal(calls.length, 3)
+  assert.equal(calls[1].options.method, 'POST')
+  assert.deepEqual(JSON.parse(calls[1].options.body), { id: 'math', title: 'Math', subjectAliases: ['Math', 'Algebra'] })
+  assert.equal(memory.peek(ACTIVE), 'math')
+  assert.equal(elements(page(), 'h1').map(textContent)[0], 'Math')
+})
+
+test('overview errors keep all-decks entry available and support retry', async () => {
+  let fail = true
+  const { click, page, t } = mount({ respond: () => fail ? { ok: false, code: 'unavailable' } : fixture() })
+  await settle()
+  assert.ok(textContent(page()).includes(t('teacher.failed')))
+  assert.ok(action(page(), t('teacher.allQuiz')))
+  fail = false
+  click('refresh.retry')
+  await settle()
+  assert.ok(textContent(page()).includes('Operating systems'))
+})

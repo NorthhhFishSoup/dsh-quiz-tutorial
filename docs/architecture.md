@@ -1,14 +1,18 @@
-# Architecture: Learning Core and the Quiz module
+# DSH Teacher, Learning Core and Quiz
 
-This document describes the **implemented** v1.7.0 architecture (unreleased;
+This document describes the **implemented** v2.0.0 architecture (unreleased;
 `package.json` still says `1.2.0` because no release/version change was
-authorized) and the **planned** path to DSH Teacher. The package, plugin
-identity and storage keys are unchanged by this architectural step.
+authorized). The [Teacher workspace](teacher.md) keeps the package, plugin,
+panel slot ID, Quiz data directory and all existing storage keys. The selected
+course preference is stored separately in `dsh-teacher:activeCourse`.
 
 ## Status at a glance
 
 **Implemented now**
 
+- One course workspace with Quiz, cited notes and a page replacement lab.
+  The static descriptor registry drives both Host activation and client assembly.
+  Next-step suggestions run in the browser from the selected course's evidence.
 - [Knowledge map](knowledge-graph.md) over explicit cross-deck prerequisite edges.
 - [Question quality review](item-quality.md) by current item version, with independent local feedback.
 - [Adaptive question selection](adaptive-selection.md) over existing local decks.
@@ -47,11 +51,9 @@ identity and storage keys are unchanged by this architectural step.
 **Planned, not implemented here**
 
 - A standalone Learning Core package or module system outside this plugin.
-- Quiz, Tutorial, Knowledge, Student Model, Review, Experiment and Teacher
-  Agent modules as separate runtime modules.
-- IRT/DKT/VAE/RL models,
-  fitted item parameters, multi-step teaching policies and v2.0 DSH Teacher migration.
-- A generic event bus, plugin registry, IndexedDB/sync backend, or server-side
+- Autonomous Teacher Agent, arbitrary program execution, or an open-ended tutorial engine.
+- IRT/DKT/VAE/RL models, fitted item parameters and learned multi-step policies.
+- A generic event bus, runtime third-party plugin registry, IndexedDB/sync backend, or server-side
   learning data route.
 
 No placeholder module or empty directory is created for the planned modules.
@@ -75,7 +77,10 @@ No placeholder module or empty directory is created for the planned modules.
 | `client/src/learning-ui.js` | Presentation: confidence picker, dashboard with diagnosis evidence/copy request, aside. Reads a prebuilt view; never reads storage. | analytics selectors, presentation helpers, React |
 | `client/src/notebook.js` | Mistake notebook; v1.3.0 adds a per-mistake diagnosis panel using the same prebuilt evidence view, helpers and on-demand copy request. | presentation helpers from learning-ui.js, React |
 | `client/src/page.js` | Quiz orchestration: deck navigation, answer submission (v2 event), persistence calls, clear/delete flows, view state. | history, analytics selector, UI modules |
-| `index.js` | Host deck validation and routes; validates optional `diagnosis`, `variantFamilyId`, `knowledgeIds`, `variant` and `verificationTargets`. | Node/DSH only; independent of browser modules |
+| `index.js`, `modules/registry.js` | Host composition, route fences and static client descriptors. | DSH, Quiz Host and shared services |
+| `modules/quiz/host.js` | Deck validation, legacy tools, skill and route handlers. | Node and shared services |
+| `shared/host/` | DSH admission, directory checks, course attribution, bounded material reads. | Node |
+| `client/src/teacher*.js` | Local policy, course navigation, line citations and page replacement lab. | Quiz selectors, common presentation helpers and React |
 
 The intended direction is:
 
@@ -327,9 +332,10 @@ source/type validator and quiz code must not parse its payload.
   remain readable even if an older producer wrote a non-conforming knowledge
   id (as long as the quiz event is otherwise canonical).
 - There is no package or plugin rename, no release version change, no new
-  runtime dependency, no new Host route/tool, and no network/telemetry.
+  runtime dependency and no telemetry. The shell adds three local, authenticated
+  routes for course listing, creation and citation. Quiz tools are unchanged.
 
-## Migration path (v1.7.0 implemented; later versions planned)
+## Migration path (v2.0.0 implemented; later versions planned)
 
 1. **v1.3.0 (implemented, unreleased)** — misconception evidence/diagnosis
    states, quiz event v2 snapshots, explicit variant/verification metadata and
@@ -345,13 +351,12 @@ source/type validator and quiz code must not parse its payload.
    validators and analytics; unknown event types remain opaque.
 5. **v1.7.0 (implemented, unreleased)** — explicit knowledge relations and
    cross-deck prerequisites can guide independent practice.
-6. **v2.0.0** — extract the quiz module from the plugin and introduce the
-   other DSH Teacher modules. Only then should storage paths/packages be
-   renamed or split.
+6. **v2.0.0 (implemented, unreleased)** — the Teacher shell composes Quiz,
+   Notes and Lab. Only Quiz produces learning events. Reading a citation or
+   completing the lab never changes a grade or a knowledge estimate.
 
-Until then, Quiz may depend on Learning Core, never the reverse. A future module
-adds a validated event type and a projection; it does not reinterpret existing
-quiz events or read quiz analytics internals.
+Quiz may depend on Learning Core, never the reverse. Future event producers
+must own their validator and projection and preserve unknown records.
 
 ## Verification
 
