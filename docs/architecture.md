@@ -1,8 +1,9 @@
 # Architecture: Learning Core and the Quiz module
 
-This document describes the **implemented** v1.2.0 architecture and the
-**planned** path to DSH Teacher. The package, plugin identity, storage keys and
-release version are intentionally unchanged by this architectural step.
+This document describes the **implemented** v1.3.0 architecture (unreleased;
+`package.json` still says `1.2.0` because no release/version change was
+authorized) and the **planned** path to DSH Teacher. The package, plugin
+identity and storage keys are unchanged by this architectural step.
 
 ## Status at a glance
 
@@ -11,7 +12,9 @@ release version are intentionally unchanged by this architectural step.
 - A general `LearningEvent` envelope in `client/src/learning-core.js`.
 - A quiz-specific `QuizAttemptEvent` (`source: "quiz"`,
   `type: "quiz.attempt"`) whose payload owns deck, question, grading,
-  confidence, misconception and timing data.
+  confidence, misconception and timing data. Event schema version 1 is frozen;
+  version 2 (v1.3.0) adds submission-time misconception snapshots and optional
+  `variant` / `verificationTargets` metadata while keeping the envelope generic.
 - A versioned local event store, still under the existing
   `dsh-quiz:history:v1` key. The current store envelope is schema version 2
   and stores `events`; a schema version 1 flat-attempt store is read as legacy.
@@ -21,8 +24,15 @@ release version are intentionally unchanged by this architectural step.
 - Quiz-specific analytics over the projected flat attempts: first/retry/review
   accuracy, grading, distractor selection, confidence errors, misconception
   evidence and the copyable learning summary.
-- A quiz dashboard selector that feeds analytics results to the UI without
-  giving the UI storage access.
+- v1.3.0 cognitive-diagnosis helpers (`client/src/diagnosis.js`): evidence
+  derivation, deterministic aggregation, the suspected/repeated/
+  needs_verification/improving/needs_reassessment review states, a review plan,
+  current-deck related questions and a localized targeted variant-generation
+  request. This is local heuristic evidence, not a student model.
+- A quiz dashboard selector that feeds analytics, the legacy misconception
+  summary and the diagnosis view to the UI without giving the UI storage access.
+- Diagnosis evidence also appears in the mistake notebook, which reuses the
+  same pure view and on-demand variant-request copy action.
 
 **Planned, not implemented here**
 
@@ -30,7 +40,9 @@ release version are intentionally unchanged by this architectural step.
 - Quiz, Tutorial, Knowledge, Student Model, Review, Experiment and Teacher
   Agent modules as separate runtime modules.
 - Knowledge tracing, spaced repetition, adaptive question selection, quality
-  evaluation, a knowledge graph and v2.0 DSH Teacher migration.
+  evaluation, a knowledge graph, BKT/IRT/DKT/VAE/RL models, information-gain
+  optimization and v2.0 DSH Teacher migration. The v1.3.0 diagnosis states are
+  intentionally not such a model.
 - A generic event bus, plugin registry, IndexedDB/sync backend, or server-side
   learning data route.
 
@@ -43,10 +55,12 @@ No placeholder module or empty directory is created for the planned modules.
 | `client/src/base.js` | Package addresses, storage keys and current caps. | none |
 | `client/src/learning-core.js` | Generic event envelope validation, event store codec, knowledge-id normalization, period filtering and general learning activity analytics. No quiz fields, no React, no deck layout. | none of the quiz modules |
 | `client/src/history.js` | Quiz adapter: question fingerprinting, attempt construction/grading, `quiz.attempt` payload validation, legacy v1 flat-store migration, and the local event store operations. | `learning-core.js`, `base.js`, quiz state helpers |
-| `client/src/analytics.js` | Quiz-specific analytics and Markdown summary over projected attempts. | `learning-core.js` for generic period filtering |
-| `client/src/learning-ui.js` | Presentation: confidence picker, dashboard, aside. Reads a prebuilt analytics view; never reads storage. | analytics selectors, React, presentation helpers |
-| `client/src/page.js` | Quiz orchestration: deck navigation, answer submission, persistence calls, clear/delete flows, view state. | history, analytics selector, UI modules |
-| `index.js` | Host deck validation and routes; validates optional `diagnosis`, `variantFamilyId` and `knowledgeIds`. | Node/DSH only; independent of browser modules |
+| `client/src/analytics.js` | Quiz-specific analytics and Markdown summary over projected attempts; the dashboard selector also attaches the diagnosis view. | `learning-core.js` for generic period filtering, `diagnosis.js` |
+| `client/src/diagnosis.js` | Quiz-only evidence derivation, aggregation, review states/plan, related questions and variant-generation request Markdown. Pure; no storage/DOM/network/React. | `history.js` (`questionVersion` for related questions) |
+| `client/src/learning-ui.js` | Presentation: confidence picker, dashboard with diagnosis evidence/copy request, aside. Reads a prebuilt view; never reads storage. | analytics selectors, presentation helpers, React |
+| `client/src/notebook.js` | Mistake notebook; v1.3.0 adds a per-mistake diagnosis panel using the same prebuilt evidence view, helpers and on-demand copy request. | presentation helpers from learning-ui.js, React |
+| `client/src/page.js` | Quiz orchestration: deck navigation, answer submission (v2 event), persistence calls, clear/delete flows, view state. | history, analytics selector, UI modules |
+| `index.js` | Host deck validation and routes; validates optional `diagnosis`, `variantFamilyId`, `knowledgeIds`, `variant` and `verificationTargets`. | Node/DSH only; independent of browser modules |
 
 The intended direction is:
 
@@ -119,16 +133,25 @@ non-canonical and quarantined; `activeDurationMs` may appear alone).
 `correctAnswers` are sorted, unique, non-empty index arrays; `isCorrect` must
 equal their exact set equality.
 
+Quiz event version 2 keeps the same eight envelope keys and the same v1
+required payload keys, then adds a required, ordered `misconceptionSnapshots`
+array (one entry per `misconceptionIds` id, containing only selected tagged
+wrong option indexes plus frozen `knowledgeId`/`label`/`category`) and optional
+`variant` (`{ type, source? }`) / `verificationTargets` fields. See
+[docs/learning-model.md](learning-model.md#event-envelope-and-quiz-projection)
+for the full v2 shape and validation rules.
+
 Only the exact pair `source === "quiz"`, `type === "quiz.attempt"` with
-`schemaVersion === 1` and a valid payload is projected as a quiz attempt.
-An event with a quiz-shaped payload but another source/type is **not** an
-attempt. A future envelope version (`schemaVersion > 1`) is preserved as an
-opaque event and is never interpreted by v1 quiz code. A future version needs
-only `id`, a positive integer `schemaVersion`, non-empty `source`/`type` and a
-present `payload`; it may omit or redefine `timestamp`, `subject` and
-`knowledgeIds`, and may carry extra fields. Such events round-trip but cannot
-be counted or dated by general activity analytics unless they expose a finite
-`timestamp` and non-empty `source`.
+`schemaVersion` 1 or 2 and a valid canonical payload is projected as a quiz
+attempt. An event with a quiz-shaped payload but another source/type is
+**not** an attempt. Learning Core still treats schema 2 as an opaque future
+envelope; the quiz adapter owns the v2 payload validator. Quiz schemaVersion 3+
+is preserved as an opaque event and is never interpreted by v1.3 code. A future
+envelope version needs only `id`, a positive integer `schemaVersion`, non-empty
+`source`/`type` and a present `payload`; it may omit or redefine `timestamp`,
+`subject` and `knowledgeIds`, and may carry extra fields. Such events
+round-trip but cannot be counted or dated by general activity analytics unless
+they expose a finite `timestamp` and non-empty `source`.
 
 ### Validation and unknown events
 
@@ -137,21 +160,24 @@ be counted or dated by general activity analytics unless they expose a finite
   `subject`, string array `knowledgeIds`, a present `payload`). Future versions
   require only the minimal common fields above.
 - An event with a known `(source, type, schemaVersion)` must also pass its
-  payload validation. Known quiz v1 events must already be in canonical form:
-  a non-canonical value (for example out-of-range confidence, non-string topic,
-  unsorted/duplicate answer indexes, invalid optional fields, unpadded subject
-  vs. whitespace, or duplicate knowledge ids) is **not** silently normalized on
-  read. It is quarantined raw, kept in the store, excluded from
-  attempts/analytics, and counted as `invalidQuizEvents`. Tolerant
-  normalization remains only for legacy flat-store migration and appended
-  caller input.
-- An event with an unknown type or a future envelope version is kept opaque,
-  counted in `unrecognizedEvents`, and never treated as an attempt.
+  payload validation. Known quiz v1 and v2 events must already be in canonical
+  form: a non-canonical value (for example out-of-range confidence, non-string
+  topic, unsorted/duplicate answer indexes, invalid optional fields, unpadded
+  subject vs. whitespace, duplicate knowledge ids, missing/mismatched v2
+  snapshots, snapshots pointing at correct/unselected options, invalid variant
+  type/provenance, empty or duplicate verification targets, or extra snapshot
+  keys) is **not** silently normalized on read. It is quarantined raw, kept in
+  the store, excluded from attempts/analytics, and counted as
+  `invalidQuizEvents`. Tolerant normalization remains only for legacy flat-store
+  migration and appended caller input.
+- An event with an unknown type or a future envelope version (including quiz
+  schemaVersion 3+) is kept opaque, counted in `unrecognizedEvents`, and never
+  treated as an attempt.
 - Base-malformed entries are dropped and counted; duplicate ids are global
   (first occurrence wins) and counted. Unknown and invalid quiz events are not
   folded into `dropped`.
 - Unknown events are not auto-pruned. The count/byte caps prune the oldest
-  valid quiz events first; if opaque events alone prevent the store from
+  valid quiz v1/v2 events first; if opaque events alone prevent the store from
   fitting, the write fails as `too-large` rather than deleting them. Clearing
   history is the only operation that explicitly deletes unknown events.
 
@@ -174,6 +200,12 @@ be counted or dated by general activity analytics unless they expose a finite
   usable; only saves enforce the new pattern. Already-stored event snapshots
   are likewise kept readable even if an older producer wrote a non-conforming
   id, provided the event itself is otherwise canonical.
+- Question-level `variant` and `verificationTargets` are additive metadata,
+  not knowledge-graph edges or a mastery model. A source ref is provenance only
+  and may dangle after the source deck is deleted; Host validation never
+  resolves it. `variantFamilyId` only groups questions and does not imply a
+  variant type or `transfer` mode in v1.3.0. These metadata fields are excluded
+  from the question fingerprint.
 - No knowledge graph, prerequisite relation or mastery model is implemented in
   this release.
 
@@ -198,10 +230,16 @@ misconceptions:
 - `filterAttemptsByPeriod` delegates time filtering to the generic filter.
 - `summarizeAttempts`, `firstAttempts`, `summarizeConfidence`,
   `groupAttemptsByTopic`, topic sorts, `summarizeMisconceptions`.
-- `buildLearningSummary` (quiz-specific Markdown output).
+- `buildLearningSummary` (quiz-specific Markdown output; kept stable from
+  v1.2).
 - `buildQuizDashboardView` / `buildQuizOverview` provide the stable data
-  interface consumed by the dashboard, aside and header. The UI keeps only
-  presentation state (selected period, sort, pagination, copy/clear status).
+  interface consumed by the dashboard, aside and header. The dashboard view
+  additionally includes `diagnosis` from `client/src/diagnosis.js` (evidence,
+  aggregates, review plan); `diagnosisPolicy` may override positive integer
+  thresholds. `buildMisconceptionDiagnosisView` and
+  `buildVariantGenerationRequest` are pure/local and make no external request.
+  The UI keeps only presentation state (selected period, sort, pagination,
+  copy/clear status, per-target request preview).
 
 A future reading, explanation or experiment event can therefore be counted and
 dated without pretending it has an `isCorrect` answer. It must add its own
@@ -214,7 +252,7 @@ source/type validator and quiz code must not parse its payload.
 - The event store is a versioned JSON envelope:
   `{ "schemaVersion": 2, "events": [ ...LearningEvents ] }`.
   `schemaVersion` 2 versions the **store**, independent of the event
-  `schemaVersion` 1.
+  `schemaVersion` (quiz events may be 1 or 2; unknown types may use others).
 - A legacy `{ "schemaVersion": 1, "attempts": [ ...flat attempts ] }` value is
   read as `quiz.attempt` events **in memory**. Reads never write, migrate or
   create a backup. The first successful append or deck purge that changes data
@@ -239,8 +277,9 @@ source/type validator and quiz code must not parse its payload.
   write if that cannot fit.
 - `clearLearningHistory` deletes both keys (explicit user action, including
   unknown events) and refuses unavailable storage or an unsupported store
-  schema. Deleting a deck removes only matching `quiz.attempt` events after
-  the Host confirms the deck delete; it never touches other event types.
+  schema. Deleting a deck removes only matching known `quiz.attempt` v1/v2
+  events after the Host confirms the deck delete; it never touches other event
+  types or unknown/future versions.
 - `Learning Core` persistence codecs (`serializeLearningStore`,
   `parseLearningStoreValue`) are framework-free JSON helpers. Key names,
   backup policy, quotas and the legacy adapter remain in the quiz history
@@ -254,8 +293,15 @@ source/type validator and quiz code must not parse its payload.
   backing up the raw v1 value. Previously stored events keep their fields;
   unknown/future events are preserved byte-for-value (modulo JSON whitespace)
   across append, purge and pruning.
-- A downgrade to v1.2.0 code that only understands store schema 1 will refuse
-  to read the v2 store rather than corrupt it; the v2 store remains in place.
+- v1.3.0 code coexists v1 and v2 quiz events in the same schema-2 store; v1
+  events are never rewritten and new page submissions emit v2. A downgrade to
+  v1.2.0 code understands store schema 2 but recognizes only quiz event v1:
+  it preserves v2 events raw as unrecognized/future opaque data, does not
+  project/count them, keeps them out of summary/analytics, will not prune them,
+  and its deck deletion will not remove them (upgraded code will recognize and
+  purge them, or the user can clear history). v1.2.0 code that also refuses
+  store schema 2 never overwrites it. The full downgrade contract is documented
+  in [docs/learning-model.md](learning-model.md#legacy-compatibility).
 - Existing deck JSON, grading, mistakes, retry/reset/delete, subject folders,
   shortcuts, Markdown/LaTeX/Mermaid, DSH tools, locale and UI labels remain
   behavior-compatible. The dashboard's periods, first-attempt rules and
@@ -268,11 +314,12 @@ source/type validator and quiz code must not parse its payload.
 - There is no package or plugin rename, no release version change, no new
   runtime dependency, no new Host route/tool, and no network/telemetry.
 
-## Planned migration path (not implemented)
+## Migration path (v1.3.0 implemented; later versions planned)
 
-1. **v1.3.0** — misconception diagnosis and question variants build on the
-   quiz payload and stable knowledge ids; no change to the Learning Core
-   boundary.
+1. **v1.3.0 (implemented, unreleased)** — misconception evidence/diagnosis
+   states, quiz event v2 snapshots, explicit variant/verification metadata and
+   the local targeted-generation request; no change to the Learning Core
+   boundary and no release/version bump yet.
 2. **v1.4.0** — knowledge tracing and spaced repetition consume the generic
    event stream and add a student model; they must not add quiz grading fields
    to the core envelope.
@@ -281,7 +328,7 @@ source/type validator and quiz code must not parse its payload.
 4. **v1.6.0** — question quality evaluation adds quiz-specific event
    validators and analytics; unknown event types remain opaque.
 5. **v1.7.0** — knowledge graph/dependency metadata extends knowledge ids and
-   relations; it is not assumed by v1.2.
+   relations; it is not assumed by v1.3.
 6. **v2.0.0** — extract the quiz module from the plugin and introduce the
    other DSH Teacher modules. Only then should storage paths/packages be
    renamed or split.
@@ -293,6 +340,8 @@ quiz events or read quiz analytics internals.
 ## Verification
 
 The architecture is exercised by the normal `npm run verify` suite:
-history store/legacy/event validation tests, analytics tests, UI/page
-integration tests, docs checks and the generated-bundle freshness check.
-`client.js` is always regenerated from `client/src`; it is never hand-edited.
+history store/legacy/v1-v2 event validation tests, diagnosis state/evidence
+tests, analytics tests, Host variant validation tests, UI/page integration
+tests, docs checks, the bilingual locale-key parity check and the
+generated-bundle freshness check. `client.js` is always regenerated from
+`client/src`; it is never hand-edited.

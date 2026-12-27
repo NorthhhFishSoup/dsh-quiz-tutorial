@@ -20,6 +20,10 @@
  *     delete address the same file the loader read (see I4 in the 1.0.0 audit);
  *   - MAX_DECK_BYTES is enforced in bytes on both write and read, so a save
  *     never reports success for a file the list would then refuse (C2).
+ *
+ * v1.3 adds optional question-level variant/verification metadata.  It is a
+ * validation-only extension: the three routes, three tools and one skill
+ * registration above are unchanged, and no new host surface is introduced.
  */
 import {
   existsSync,
@@ -53,6 +57,15 @@ const DIAGNOSIS_CATEGORIES = new Set([
   'counterexample',
   'transfer',
 ])
+const QUESTION_VARIANT_TYPES = new Set([
+  'original',
+  'parameter',
+  'structural',
+  'counterexample',
+  'inverse',
+  'transfer',
+])
+const QUESTION_VERSION_PATTERN = /^qfv1:[0-9a-f]{16}$/
 const JSON_MEDIA_TYPE = /^application\/json(?:\s*;|$)/i
 const SKILL_NAME = 'dsh-quiz'
 const SKILL_DESCRIPTION = '从当前复习内容直接生成一套「刷题场」题集：自己算对每道题的答案与中间量，可用表格/Mermaid 表达结构，用 quiz_save_deck 保存，用户打开刷题场刷新即可练习。'
@@ -94,6 +107,7 @@ const LIMITS = Object.freeze({
   knowledgeIds: 20,
   knowledgeId: 80,
   variantFamilyId: 80,
+  verificationTargets: 20,
 })
 
 const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
@@ -118,6 +132,10 @@ const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
     "answers": [0, 2],  // 多选：2 个及以上正确项，自动升序；answer/answers 二选一
     "formula": "本题用到的公式/知识点",
     "pitfall": "易错点",
+    "variant": {"type": "parameter",
+                "source": {"deckId": "ml-cnn", "questionId": "q1",
+                           "questionVersion": "qfv1:0123456789abcdef"}},
+    "verificationTargets": ["conv.bias.omit"],
     "steps": [{"title": "第 1 步 · ...", "body": "逐步手算，写出中间量",
                "matrices": [{"label": "中间结果", "matrix": [[...]]}]}]
   }]
@@ -127,6 +145,12 @@ const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
 可选误区元数据：错误选项可带 diagnosis {id, knowledgeId, label, category}；id 必填、稳定且匹配 ^[a-z0-9][a-z0-9._-]{0,79}$，
 knowledgeId 可省略或同格式；label ≤200 字；category 只能是 definition/condition/concept/strategy/calculation/counterexample/transfer；
 保留 note 自由文本，不要把诊断信息只写在 note 里。可选 variantFamilyId（同一变式家族）与 knowledgeIds（知识点 id 数组）。
+可选变式/验证元数据：题目可带 variant {type, source?}；type 只能是 original/parameter/structural/counterexample/inverse/transfer；
+source 指向来源题 {deckId, questionId, questionVersion?}，deckId 须匹配 ^[a-z0-9][a-z0-9_-]{0,63}$、questionId ≤64 字符，
+questionVersion 可选且须匹配 ^qfv1:[0-9a-f]{16}$；source 仅作信息性来源快照，Host 不检查来源题是否存在，
+来源题被删除后允许悬空。variantFamilyId 只表示同一变式家族，不表示也不推断 type；省略 variant 时不默认成 original。
+verificationTargets 是最多 20 个显式误区 id 的数组（每项匹配 ^[a-z0-9][a-z0-9._-]{0,79}$，重复去重），
+省略时不推断；它声明本题想验证的误区，不是作答时误选的记录（那由选项 diagnosis 决定）。
 公式写法（硬性）：所有数学必须写成 LaTeX 并用 $...$ 包住（独立公式用 $$...$$），例如 $\\mu_k$、$\\sigma_k^2$、$\\hat{x}_i$、
 $H_{out} = \\lfloor(H + 2P - K)/S\\rfloor + 1$、$$J = \\sum_{k=1}^{K} \\|x - \\mu_k\\|^2$$。
 不要用 Unicode 数学符号（μ、σ²、Σ_{k}、×）代替 LaTeX，也不要在 $...$ 外写裸 _ / ^；渲染器是 KaTeX，不执行 HTML、不加载远程图片/链接。
@@ -342,6 +366,111 @@ function normalizeKnowledgeIds(raw, path, errors, allowLegacy = false) {
     }
     if (!allowLegacy && !DIAGNOSIS_ID_PATTERN.test(value)) {
       errors.push(`${at} 必须匹配 ^[a-z0-9][a-z0-9._-]{0,79}$（稳定知识点 id，如 ml.clustering.kmeans）`)
+      continue
+    }
+    if (!out.includes(value)) out.push(value)
+  }
+  return out
+}
+
+/**
+ * Optional v1.3 variant metadata.  `type` is explicit and never inferred from
+ * `variantFamilyId`; `source` is an informational provenance snapshot (the
+ * Host cannot verify that the referenced deck/question still exists).
+ */
+function normalizeVariant(raw, path, errors) {
+  if (raw === undefined) return undefined
+  const at = `${path}.variant`
+  if (!isRecord(raw)) {
+    errors.push(`${at} 必须是对象`)
+    return undefined
+  }
+  const type = typeof raw.type === 'string' ? raw.type.trim() : ''
+  if (!type) errors.push(`${at}.type 不能为空`)
+  else if (!QUESTION_VARIANT_TYPES.has(type)) {
+    errors.push(`${at}.type 只能是 ${[...QUESTION_VARIANT_TYPES].join(' / ')}`)
+  }
+  let source
+  if (raw.source !== undefined) {
+    const sourceAt = `${at}.source`
+    if (!isRecord(raw.source)) {
+      errors.push(`${sourceAt} 必须是对象`)
+    } else {
+      const rawSource = raw.source
+      let valid = true
+      const deckId = typeof rawSource.deckId === 'string' ? rawSource.deckId.trim() : ''
+      if (!deckId) {
+        errors.push(`${sourceAt}.deckId 不能为空`)
+        valid = false
+      } else if (!ID_PATTERN.test(deckId)) {
+        errors.push(`${sourceAt}.deckId 必须匹配 ^[a-z0-9][a-z0-9_-]{0,63}$（最长 64 字符）`)
+        valid = false
+      }
+      const questionId = typeof rawSource.questionId === 'string' ? rawSource.questionId.trim() : ''
+      if (!questionId) {
+        errors.push(`${sourceAt}.questionId 不能为空`)
+        valid = false
+      } else if (questionId.length > LIMITS.questionId) {
+        errors.push(`${sourceAt}.questionId 超过 ${LIMITS.questionId} 字符上限（当前 ${questionId.length} 字符）`)
+        valid = false
+      } else if (CONTROL_CHARS.test(questionId)) {
+        errors.push(`${sourceAt}.questionId 含有控制字符`)
+        valid = false
+      }
+      let questionVersion
+      if (rawSource.questionVersion !== undefined) {
+        questionVersion = typeof rawSource.questionVersion === 'string' ? rawSource.questionVersion.trim() : ''
+        if (!questionVersion) {
+          errors.push(`${sourceAt}.questionVersion 不能为空（如不需可省略）`)
+          valid = false
+        } else if (!QUESTION_VERSION_PATTERN.test(questionVersion)) {
+          errors.push(`${sourceAt}.questionVersion 必须匹配 ^qfv1:[0-9a-f]{16}$（qfv1: 加 16 位小写十六进制）`)
+          valid = false
+        }
+      }
+      if (valid) {
+        source = { deckId, questionId, ...(questionVersion ? { questionVersion } : {}) }
+      }
+    }
+  }
+  if (!type || !QUESTION_VARIANT_TYPES.has(type)) return undefined
+  return { type, ...(source ? { source } : {}) }
+}
+
+/**
+ * Explicit misconception ids this question is designed to verify.  These are
+ * design targets, not the learner's recorded wrong picks; ids are global so
+ * the Host only checks format/count/dedup, never whether an option declares
+ * them.
+ */
+function normalizeVerificationTargets(raw, path, errors) {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw)) {
+    errors.push(`${path}.verificationTargets 必须是字符串数组`)
+    return []
+  }
+  if (raw.length > LIMITS.verificationTargets) {
+    errors.push(`${path}.verificationTargets 最多 ${LIMITS.verificationTargets} 个`)
+    return []
+  }
+  const out = []
+  for (let i = 0; i < raw.length; i += 1) {
+    const at = `${path}.verificationTargets[${i + 1}]`
+    const value = typeof raw[i] === 'string' ? raw[i].trim() : ''
+    if (!value) {
+      errors.push(`${at} 不能为空`)
+      continue
+    }
+    if (value.length > LIMITS.diagnosisId) {
+      errors.push(`${at} 超过 ${LIMITS.diagnosisId} 字符上限（当前 ${value.length} 字符）`)
+      continue
+    }
+    if (CONTROL_CHARS.test(value)) {
+      errors.push(`${at} 含有控制字符`)
+      continue
+    }
+    if (!DIAGNOSIS_ID_PATTERN.test(value)) {
+      errors.push(`${at} 必须匹配 ^[a-z0-9][a-z0-9._-]{0,79}$（稳定误区 id，如 kmeans.objective.omit_n）`)
       continue
     }
     if (!out.includes(value)) out.push(value)
@@ -592,6 +721,8 @@ function normalizeDeck(raw, options = {}) {
         errors.push(`${at}.variantFamilyId 必须匹配 ^[a-z0-9][a-z0-9._-]{0,79}$`)
       }
     }
+    const variant = normalizeVariant(question.variant, at, errors)
+    const verificationTargets = normalizeVerificationTargets(question.verificationTargets, at, errors)
     const answerFields = normalizeAnswerFields(question, options, at, errors)
     const steps = normalizeSteps(question.steps, at, errors)
     const inputs = normalizeInputs(question.inputs, at, errors)
@@ -610,6 +741,8 @@ function normalizeDeck(raw, options = {}) {
       pitfall: bounded(question.pitfall, LIMITS.pitfall, `${at}.pitfall`, errors),
       ...(knowledgeIds.length > 0 ? { knowledgeIds } : {}),
       ...(variantFamilyId ? { variantFamilyId } : {}),
+      ...(variant ? { variant } : {}),
+      ...(verificationTargets.length > 0 ? { verificationTargets } : {}),
     }
     questions.push(normalized)
   }
@@ -1115,6 +1248,8 @@ export const __internal = {
   ID_PATTERN,
   DIAGNOSIS_CATEGORIES,
   DIAGNOSIS_ID_PATTERN,
+  QUESTION_VARIANT_TYPES,
+  QUESTION_VERSION_PATTERN,
   normalizeDeck,
   readDeckFile,
   saveDeckFile,

@@ -80,7 +80,7 @@ function opaque(id, overrides = {}) {
 function futureEvent(id, overrides = {}) {
   return {
     id,
-    schemaVersion: 2,
+    schemaVersion: 3,
     source: 'quiz',
     type: 'quiz.attempt',
     payload: payload({ deckId: 'deck-a' }),
@@ -339,7 +339,7 @@ test('quota fallback keeps every opaque event plus the newest ceil(n/2) quiz att
     if (activeWrites === 1) {
       const error = new Error('quota exceeded')
       error.name = 'QuotaExceededError'
-      return error
+      throw error
     }
     return null
   }

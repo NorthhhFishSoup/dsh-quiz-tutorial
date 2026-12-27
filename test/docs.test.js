@@ -89,8 +89,19 @@ test('install docs prefer the published npm package and keep the GitHub fallback
     assert.ok(doc.includes('dsh plugin --profile web add dsh-quiz-tutorial'))
     assert.ok(doc.includes('github:xiaobin118/dsh-quiz-tutorial'))
   }
-  assert.ok(!zh.includes('尚未发布'))
-  assert.ok(!en.includes('not published yet'))
+  // v1.3.0 docs may accurately say that the new implementation is unreleased;
+  // the install sections must still point at the published npm package and
+  // must not tell users the plugin is unpublished.
+  for (const [doc, heading, phrase] of [
+    [zh, '## 安装', '尚未发布'],
+    [en, '## Install', 'not published yet'],
+  ]) {
+    const start = doc.indexOf(heading)
+    assert.ok(start >= 0, `install section exists: ${heading}`)
+    const next = doc.indexOf('\n## ', start + heading.length)
+    const section = doc.slice(start, next === -1 ? undefined : next)
+    assert.ok(!section.includes(phrase))
+  }
   assert.ok(zh.includes('1.0.1'), 'changelog documents the fix release')
   assert.ok(en.includes('1.0.1'))
 })
