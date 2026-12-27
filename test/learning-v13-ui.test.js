@@ -769,3 +769,85 @@ test('all six evidence reason labels are localized in both languages', () => {
     assert.equal(harness.ui.learningDiagnosisReasonLabel('other-code', harness.t), null)
   }
 })
+
+test('QuizPage only builds the full-history diagnosis in the notebook', () => {
+  const data = prepareData()
+  for (const view of ['practice', 'analytics', 'mistakes']) {
+    const memory = seedNotebookMemory(data.events)
+    const state = JSON.parse(memory.storage.getItem(PAGE_STATE_KEY))
+    memory.seed(PAGE_STATE_KEY, JSON.stringify({ ...state, view }))
+    const harness = createUiHarness({ memory, readyDecks: [data.liveDeck] })
+    harness.run(`
+      let diagnosisCalls = 0
+      const originalDiagnosis = buildMisconceptionDiagnosisView
+      buildMisconceptionDiagnosisView = (...args) => {
+        diagnosisCalls++
+        return originalDiagnosis(...args)
+      }
+    `)
+    harness.renderPage()
+    assert.equal(harness.run('diagnosisCalls'), view === 'mistakes' ? 1 : 0, view)
+  }
+})
+
+test('copy previews expire on period change, history replacement and clear', () => {
+  const data = prepareData()
+  const harness = createUiHarness()
+  const { renderDashboard, t } = harness
+  const props = {
+    attempts: data.attempts,
+    decks: [data.liveDeck],
+    onClearHistory: () => ({ ok: true }),
+  }
+  const render = () => renderDashboard(props)
+  const previews = tree => collectElements(tree, node => node.type === 'pre').length
+  function copyBoth() {
+    findButton(render(), t('analytics.copy')).props.onClick()
+    findButton(rowByLabel(render(), VM_LABEL), t('analytics.diagnosis.verification.copy')).props.onClick()
+    assert.equal(previews(render()), 2)
+  }
+  copyBoth()
+  findButton(render(), t('analytics.period.7d')).props.onClick()
+  assert.equal(previews(render()), 0)
+  findButton(render(), t('analytics.period.all')).props.onClick()
+  assert.equal(previews(render()), 0)
+  copyBoth()
+  props.attempts = data.attempts.slice()
+  assert.equal(previews(render()), 0)
+  copyBoth()
+  findButton(render(), t('analytics.clearHistory', { n: props.attempts.length })).props.onClick()
+  assert.equal(previews(render()), 0)
+  props.attempts = []
+  assert.equal(previews(render()), 0)
+})
+
+test('late clipboard failures cannot replace newer feedback or restore a cleared preview', async () => {
+  const data = prepareData()
+  const pending = []
+  const harness = createUiHarness({
+    navigator: { clipboard: { writeText() {
+      return new Promise((resolve, reject) => pending.push({ resolve, reject }))
+    } } },
+  })
+  const { t } = harness
+  const props = {
+    attempts: data.attempts,
+    decks: [data.liveDeck],
+    onClearHistory: () => ({ ok: true }),
+  }
+  const render = () => harness.renderDashboard(props)
+  const click = () => findButton(rowByLabel(render(), VM_LABEL), t('analytics.diagnosis.verification.copy')).props.onClick()
+  click()
+  click()
+  pending[1].resolve()
+  pending[0].reject(new Error('late failure'))
+  await Promise.resolve()
+  assert.ok(textContent(render()).includes(t('analytics.diagnosis.verification.copied')))
+  assert.equal(collectElements(render(), node => node.type === 'pre').length, 0)
+
+  findButton(render(), t('analytics.copy')).props.onClick()
+  findButton(render(), t('analytics.clearHistory', { n: props.attempts.length })).props.onClick()
+  pending[2].reject(new Error('after clear'))
+  await Promise.resolve()
+  assert.equal(collectElements(render(), node => node.type === 'pre').length, 0)
+})

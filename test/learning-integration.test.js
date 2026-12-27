@@ -629,26 +629,15 @@ test('quota pressure retries with the newest half and reports the trim', () => {
     }), { storage: memory.storage })
     assert.equal(result.ok, true)
   }
-  let refused = false
-  memory.failures.failWrite = (key, value) => {
-    if (key !== HISTORY_KEY) return false
-    try {
-      const parsed = JSON.parse(value)
-      if (parsed.schemaVersion === 2 && Array.isArray(parsed.events) && parsed.events.length > 3) {
-        refused = true
-        return true
-      }
-    } catch {
-      /* fall through */
-    }
-    return false
-  }
+  // The four saved events fit exactly. A fifth must trigger QuotaExceededError.
+  memory.quotaBytesLimit.value = Buffer.byteLength(HISTORY_KEY) + Buffer.byteLength(memory.peek(HISTORY_KEY))
+  const beforeWrites = memory.stats.writes
 
   const result = client.callJson('appendAttempt', buildAttempt(client, {
     id: 'q5',
     submittedAt: NOW + 5,
   }), { storage: memory.storage })
-  assert.equal(refused, true, 'the first write must actually hit the quota failure')
+  assert.equal(memory.stats.writes - beforeWrites, 2, 'one rejected write and one smaller retry')
   assert.equal(result.ok, true)
   assert.equal(result.quotaRetry, true)
   assert.equal(result.pruned, 2)
@@ -1373,9 +1362,11 @@ test('copy builds the summary locally and writes only to the clipboard on demand
   )
   const handleCopy = functionBody(learningUi, 'handleCopy')
   assert.match(handleCopy, /buildLearningSummary\(/)
-  assert.match(handleCopy, /learningWriteClipboard\(/)
-  assert.match(handleCopy, /setSummaryMarkdown\(/)
-  assert.equal(/fetch\(|XMLHttpRequest|localStorage/.test(handleCopy), false, 'copy is user-triggered and does not persist or upload')
+  assert.match(handleCopy, /summaryCopy\.copy\(markdown\)/)
+  const copyHook = functionBody(learningUi, 'useLearningCopy')
+  assert.match(copyHook, /learningWriteClipboard\(/)
+  assert.match(copyHook, /setEntry\(/)
+  assert.equal(/fetch\(|XMLHttpRequest|localStorage/.test(handleCopy + copyHook), false, 'copy is user-triggered and does not persist or upload')
 })
 
 test('the page wires the confidence picker before options and the local analytics view with visible errors', () => {

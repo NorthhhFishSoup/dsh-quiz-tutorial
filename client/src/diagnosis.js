@@ -567,8 +567,8 @@ function aggregateMisconceptions(evidence, policy = {}) {
     }
 
     const knowledgeValues = []
-    if (knowledgeId !== null) knowledgeValues.push(knowledgeId)
     for (const record of groupRecords) {
+      if (record.knowledgeId !== null) knowledgeValues.push(record.knowledgeId)
       for (const entry of record.questionKnowledgeIds) knowledgeValues.push(entry)
     }
 
@@ -994,10 +994,17 @@ function buildMisconceptionDiagnosisView(attempts, decks = [], options = {}) {
 
 /* ------------------------------------------------- variant request */
 
-function diagnosisStableId(value) {
-  if (typeof value !== 'string') return ''
-  const text = value.trim()
-  return DIAGNOSIS_STABLE_ID_PATTERN.test(text) ? text : ''
+// Escape after truncation, so the length limit cannot split an entity.
+function diagnosisMarkdownText(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/[\\`\[\]*_~]/g, (char) => '&#' + char.charCodeAt(0) + ';')
+}
+
+// Question IDs can contain backticks. Keep the entire reference inside a code span.
+function diagnosisCodeSpan(text) {
+  if (!text.includes('`')) return '`' + text + '`'
+  const fence = '`'.repeat(1 + Math.max(...text.match(/`+/g).map((run) => run.length)))
+  return fence + ' ' + text + ' ' + fence
 }
 
 function diagnosisSanitizeVariantTypes(value) {
@@ -1159,8 +1166,8 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
       const cleanQuestion = diagnosisPlainText(ref.questionId, 80)
       if (cleanDeck === '' || cleanQuestion === '') continue
       const cleanVersion = ref.questionVersion === null ? '' : diagnosisPlainText(ref.questionVersion, 80)
-      let line = `- \`${cleanDeck}\` / \`${cleanQuestion}\``
-      if (cleanVersion !== '') line += ` @ \`${cleanVersion}\``
+      let line = `- ${diagnosisCodeSpan(cleanDeck)} / ${diagnosisCodeSpan(cleanQuestion)}`
+      if (cleanVersion !== '') line += ` @ ${diagnosisCodeSpan(cleanVersion)}`
       if (seenLines.has(line)) continue
       seenLines.add(line)
       refLines.push(line)
@@ -1178,7 +1185,7 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
   lines.push(en ? '## Subjects' : '## 主题')
   lines.push('')
   if (subjects.length > 0) {
-    lines.push(`- ${subjects.join(en ? ', ' : '、')}`)
+    lines.push(`- ${subjects.map(diagnosisMarkdownText).join(en ? ', ' : '、')}`)
   } else {
     lines.push(en ? '- (unspecified)' : '- （未指定）')
   }
@@ -1202,7 +1209,7 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
     const distinctQuestions = Number.isFinite(target.distinctQuestions) ? target.distinctQuestions : 0
     const distinctFamilies = Number.isFinite(target.distinctFamilies) ? target.distinctFamilies : 0
     const highConfidenceErrors = Number.isFinite(target.highConfidenceErrors) ? target.highConfidenceErrors : 0
-    lines.push(`- \`${target.id}\` — ${label}`)
+    lines.push(`- \`${target.id}\` — ${diagnosisMarkdownText(label)}`)
     if (en) {
       lines.push(`  - state: ${state}`)
       lines.push(`  - supporting: ${supporting}; counterevidence: ${counterevidence}; inconclusive: ${inconclusive}`)
@@ -1220,7 +1227,7 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
   lines.push('')
   lines.push(en ? '## Desired cognitive demands' : '## 认知要求')
   lines.push('')
-  for (const demand of cognitiveDemands) lines.push(`- ${demand}`)
+  for (const demand of cognitiveDemands) lines.push(`- ${diagnosisMarkdownText(demand)}`)
   lines.push('')
   if (includeSourceRefs) {
     lines.push(en ? '## Source question references' : '## 来源题目引用')

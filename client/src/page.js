@@ -222,11 +222,11 @@
         : null
 
       const analyticsSummary = useMemo(() => buildQuizOverview(history).summary, [history])
-      // Built once per history/deck change for the notebook; cards split it by
-      // their own question/option evidence without recomputing the diagnosis.
+      // Only the notebook needs a full-history view. The dashboard applies
+      // its own period filter, and practice should not scan every deck.
       const notebookDiagnosis = useMemo(
-        () => buildMisconceptionDiagnosisView(history, decks, {}),
-        [history, decks],
+        () => view === 'mistakes' ? buildMisconceptionDiagnosisView(history, decks) : null,
+        [view, history, decks],
       )
       const headerMode = view === 'analytics'
         ? 'analytics'

@@ -703,7 +703,7 @@ only**. Unknown,
 future and quarantined events are never auto-pruned, and the newly appended
 (or newest) quiz event is protected. If pruning all eligible quiz events still
 cannot fit the opaque events, the append fails with `too-large` without a
-write. If a write fails (for example quota pressure), it retries once keeping
+write. Only a quota error triggers one retry keeping
 all opaque events plus the newest `ceil(n / 2)` quiz events; if that also fails
 the previous stored value is left intact and the caller gets a `quota` or
 `storage` failure. A write failure never silently truncates the existing

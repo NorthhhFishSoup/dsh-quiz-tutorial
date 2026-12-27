@@ -434,7 +434,8 @@ function historyNormalizeMisconceptionSnapshots(rawSnapshots, ids, selected, cor
     const optionIndexes = historyStrictIndexList(raw.optionIndexes)
     if (optionIndexes === null || optionIndexes.length === 0) return null
     for (const index of optionIndexes) {
-      if (!wrongSet.has(index)) return null
+      // An option has at most one diagnosis. It cannot support two ids.
+      if (!wrongSet.delete(index)) return null
     }
     const snapshot = { id, optionIndexes }
     if (historyOwn(raw, 'knowledgeId')) {
@@ -1133,7 +1134,10 @@ function historyIsQuotaError(error) {
     const message = typeof error.message === 'string' ? error.message : String(error)
     if (error.code === 22 || error.code === 1014) return true
     if (name === 'NS_ERROR_DOM_QUOTA_REACHED') return true
-    return /quota/i.test(name) || /quota/i.test(message)
+    if (name === 'QuotaExceededError') return true
+    // Some storage adapters only expose a message. A mere mention of quota
+    // (e.g. a failed quota lookup) must never trigger destructive pruning.
+    return /^(?:quota exceeded|quotaexceedederror)$/i.test(message.trim())
   } catch {
     return false
   }
@@ -1368,7 +1372,8 @@ function appendAttempt(attempt, options = {}) {
   try {
     storage.setItem(HISTORY_KEY, fitted.serialized)
   } catch (error) {
-    const retry = historyQuotaRetryEvents(fitted.events)
+    // A transient storage failure is no reason to discard half the history.
+    const retry = historyIsQuotaError(error) ? historyQuotaRetryEvents(fitted.events) : null
     if (retry !== null) {
       try {
         storage.setItem(HISTORY_KEY, serializeLearningStore(retry.events))
@@ -1444,7 +1449,7 @@ function clearLearningHistory(storage = getHistoryStorage()) {
 /**
  * Remove exactly one deck's quiz attempts from the latest stored value.
  * Called by the page only after the backend deletion succeeded.  Only known
- * `quiz.attempt` v1 events with a readable matching payload `deckId` are
+ * `quiz.attempt` v1/v2 events with a readable matching payload `deckId` are
  * removed (valid or quarantined); unknown/future events are never touched.
  * A corrupt/partial store is backed up and rewritten.  A clean legacy store is
  * backed up and migrated to schema 2 only when something is actually removed;

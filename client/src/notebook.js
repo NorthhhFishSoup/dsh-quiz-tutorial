@@ -5,9 +5,9 @@
  *
  * Provides: NotebookIcon, scoreChip, statBox, MistakeDiagnosisPanel,
  * MistakeCard, NotebookMain, NotebookAside.
- * Requires: h + useState (factory prologue), MathText (components.js),
+ * Requires: h (factory prologue), MathText (components.js),
  * letterOf/text.js, formatTime/state.js, the shared diagnosis row/evidence
- * helpers (learning-ui.js) and buildVariantGenerationRequest (diagnosis.js).
+ * helpers (learning-ui.js) and useLearningCopy (learning-ui.js).
  */
 
     function NotebookIcon({ size = 16 }) {
@@ -107,31 +107,11 @@
      * Per-card diagnosis panel.  Its request state is local to this component,
      * so expanding/copying on one mistake never affects another card.
      */
-    function MistakeDiagnosisPanel({ question, targets, decks, t, onOpenQuestion }) {
-      const [requestState, setRequestState] = useState(null)
+    function MistakeDiagnosisPanel({ question, targets, decks, t, onOpenQuestion, diagnosis }) {
+      const requestCopy = useLearningCopy(diagnosis, decks, learningLanguage(t))
       const safeTargets = Array.isArray(targets) ? targets : []
       if (safeTargets.length === 0) return null
       const safeDecks = Array.isArray(decks) ? decks : []
-
-      function handleCopyRequest(target) {
-        if (target === null || typeof target !== 'object') return
-        if (learningDiagnosisSupportingCount(target) <= 0) return
-        if (typeof buildVariantGenerationRequest !== 'function') return
-        let markdown = ''
-        try {
-          markdown = buildVariantGenerationRequest([target], {
-            language: learningLanguage(t),
-            targetIds: [target.id],
-            includeSourceRefs: true,
-          })
-        } catch (error) {
-          markdown = ''
-        }
-        const text = typeof markdown === 'string' ? markdown : ''
-        const id = typeof target.id === 'string' ? target.id : ''
-        setRequestState({ id, text, ok: null })
-        learningWriteClipboard(text, (ok) => setRequestState({ id, text, ok }))
-      }
 
       return h('details', { className: 'dshq-mistake-diagnosis' },
         h('summary', { className: 'dshq-mistake-diagnosis-summary' },
@@ -145,7 +125,7 @@
               t('analytics.diagnosis.limitations.body'))),
           h('div', { className: 'dshq-mistake-diagnosis-list' },
             safeTargets.map((target, index) => learningDiagnosisTargetRow(
-              target, index, safeDecks, t, onOpenQuestion, handleCopyRequest, requestState)))))
+              target, index, safeDecks, t, onOpenQuestion, requestCopy.copyRequest, requestCopy.current)))))
     }
 
     function MistakeCard({ row, t, onView, onRedo, onToggle, onRemove, diagnosis, decks, onOpenQuestion }) {
@@ -182,6 +162,7 @@
           ? h(MistakeDiagnosisPanel, {
             question,
             targets: diagnosisTargets,
+            diagnosis,
             decks,
             t,
             onOpenQuestion,
