@@ -119,14 +119,47 @@ Host 在读取和保存时会校验下列规则；不合法的文件不会进入
 - 统计口径：单选/多选**误选**了带 `diagnosis` 的错误选项才计入对应 `id`；多选漏选的正确选项没有
   `diagnosis` 可计；自由文本 `note` 不会被猜测或解析成误区。
 
-题目级还支持两个可选字段，便于后续做变式/迁移练习：
+题目级还支持以下可选字段。它们都是**加法扩展**：旧题集不带这些字段仍能正常读取，Host 只校验字段本身，
+不会因为引用的其他题集或本地误区不存在而拒绝保存。
 
-- `variantFamilyId`：同一组变式题的家族 id（匹配上面的稳定 id 格式）；带该字段的普通作答会记为
-  `transfer` 模式。省略时按普通题处理。
+- `variantFamilyId`：同一组变式题的家族 id（匹配上面的稳定 id 格式），只表示“属于同一题族”。
+  **它不推断变式类型，也不再让普通作答自动记为 `transfer` 模式**（v1.3.0 起）；旧历史中已经记录为
+  `transfer` 的作答仍然可读。省略时按无题族处理。
 - `knowledgeIds`：最多 20 个稳定知识点 id（新保存时必须匹配 `^[a-z0-9][a-z0-9._-]{0,79}$`，例如
   `ml.clustering.kmeans`；重复会被去重）；用于把题目与知识点关联。省略时不写统计推断。
   只有 `topic` 文本、没有稳定 id 的旧题仍然可用；已存在文件里的旧 `knowledgeIds` 在加载时会原样保留，
   但重新保存时按新规则校验。不要把显示用的中文标题、题号或 deck id 当作知识点 id。
+- `variant`：题目间关系（与作答场景 `mode` 是两回事）。对象形如：
+
+  ```jsonc
+  {
+    "variant": {
+      "type": "counterexample",          // 必填，见下方六种类型
+      "source": {                         // 可选，仅作来源溯源，不要求目标仍存在
+        "deckId": "deck-source",
+        "questionId": "q3",
+        "questionVersion": "qfv1:0123456789abcdef" // 可选
+      }
+    }
+  }
+  ```
+
+  `type` 只能是：`original`（原题）、`parameter`（参数变式）、`structural`（结构变式）、
+  `counterexample`（反例）、`inverse`（逆问题）、`transfer`（迁移）。必须由作者显式写出；
+  省略 `type` 或只写 `variantFamilyId` 时不会自动补成 `original`/`transfer`。`source` 的
+  `deckId` 必须匹配题集 id 规则，`questionId` 为 1–64 字符，`questionVersion` 若出现必须匹配
+  `^qfv1:[0-9a-f]{16}$`。来源题集被删除后，这个引用只会变成“当前不可用”的溯源信息，
+  不会让变式题失效或改变题集内容。
+- `verificationTargets`：最多 20 个**稳定误区 id**（与 `diagnosis.id` 同一格式），按首次出现去重。
+  它是“这道题用来验证哪些误区”的显式声明；不要求本地已经存在对应选项诊断。只有作答时题目上带着
+  这个声明，该次作答才会被当作对应误区的验证证据：独立答对是反证，独立答错是非结论性失败；
+  重复同一道题、重做、作答前已看解析等情况不算独立验证。没有声明的普通答对不会成为反证。
+  省略时该题不产生验证证据。
+
+`variant`、`verificationTargets`、`variantFamilyId`、`knowledgeIds` 都不参与题目
+`questionVersion` 指纹：只改这些元数据不会让旧作答“变成另一道题”。历史事件在提交时还会冻结当时
+的误区标签/类别/知识点、题型来源等快照，因此之后编辑题集诊断字段不会改写已有证据。v1.3.0 的
+证据规则、状态机和定向变式请求见 [docs/cognitive-diagnosis.md](cognitive-diagnosis.md)。
 
 ## 公式写法（LaTeX，1.0.1 起）
 

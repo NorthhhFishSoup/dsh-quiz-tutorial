@@ -778,18 +778,23 @@ function analyticsCompareHistoryAttempts(left, right) {
  * dashboard needs from one prebuilt view, so presentation code never reads
  * storage or duplicates ordering rules.
  *
- * options: { now = Date.now(), period = 'all', topicSort = 'weakness', decks = [] }.
+ * options: { now = Date.now(), period = 'all', topicSort = 'weakness', decks = [],
+ * diagnosisPolicy }.
  * The flat attempts are validated first; invalid input yields empty arrays.
  * - `filtered` is `attempts` in the selected period.
  * - `summary` and `topics` choose first attempts from the full validated
  *   history (`firstSource: attempts`), never only from the period slice.
  * - `topics` is ordered by weakness unless `topicSort === 'recent'`.
- * - `misconceptions` is computed from the filtered attempts and `decks`.
+ * - `misconceptions` is the legacy filter-time summary from the filtered
+ *   attempts and `decks`; it is kept for compatibility.
+ * - `diagnosis` is the v1.3 evidence-based view from the filtered attempts and
+ *   `decks` ({ evidence, aggregates, plan, isEmpty }, see diagnosis.js). It uses
+ *   only local canonical attempts and never writes storage.
  * - `historyRows` is `filtered` newest-first (submittedAt desc, id desc).
  * - `isEmpty` reflects the full validated history, not the period slice.
  *
  * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
- * historyRows, isEmpty }`; nothing is mutated.
+ * diagnosis, historyRows, isEmpty }`; nothing is mutated.
  */
 function buildQuizDashboardView(attempts, options = {}) {
   const {
@@ -797,6 +802,7 @@ function buildQuizDashboardView(attempts, options = {}) {
     period = 'all',
     topicSort = 'weakness',
     decks = [],
+    diagnosisPolicy,
   } = options || {}
   const safeAttempts = analyticsValidAttempts(attempts)
   const filtered = filterAttemptsByPeriod(safeAttempts, period, now)
@@ -806,6 +812,9 @@ function buildQuizDashboardView(attempts, options = {}) {
     ? sortTopicsByRecentError(topicRows)
     : sortTopicsByWeakness(topicRows)
   const misconceptions = summarizeMisconceptions(filtered, decks)
+  const diagnosis = buildMisconceptionDiagnosisView(filtered, decks, {
+    ...(diagnosisPolicy !== undefined ? { policy: diagnosisPolicy } : {}),
+  })
   const historyRows = filtered.slice().sort(analyticsCompareHistoryAttempts)
   return {
     attempts: safeAttempts,
@@ -814,6 +823,7 @@ function buildQuizDashboardView(attempts, options = {}) {
     summary,
     topics,
     misconceptions,
+    diagnosis,
     historyRows,
     isEmpty: safeAttempts.length === 0,
   }

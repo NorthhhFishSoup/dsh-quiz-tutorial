@@ -3,10 +3,11 @@
  * The mistake log: one card per recorded mistake, the notebook body with its
  * filters, and the aside with the review-all action.
  *
- * Provides: NotebookIcon, scoreChip, statBox, MistakeCard, NotebookMain,
- * NotebookAside.
- * Requires: h (factory prologue), MathText (components.js), letterOf/text.js,
- * formatTime/state.js.
+ * Provides: NotebookIcon, scoreChip, statBox, MistakeDiagnosisPanel,
+ * MistakeCard, NotebookMain, NotebookAside.
+ * Requires: h + useState (factory prologue), MathText (components.js),
+ * letterOf/text.js, formatTime/state.js, the shared diagnosis row/evidence
+ * helpers (learning-ui.js) and buildVariantGenerationRequest (diagnosis.js).
  */
 
     function NotebookIcon({ size = 16 }) {
@@ -30,8 +31,126 @@
         h('div', { className: 'dshq-stat-label' }, label))
     }
 
-    function MistakeCard({ row, t, onView, onRedo, onToggle, onRemove }) {
+    /**
+     * Aggregate targets tied to this question by evidence (any version) or by
+     * explicit `verificationTargets`.  Option diagnosis tags are deliberately
+     * NOT used here: an unselected or correct option's tag is not evidence that
+     * this learner's mistake is tied to that misconception.
+     */
+    function notebookDiagnosisTargets(diagnosis, deckId, questionId, question) {
+      if (diagnosis === null || typeof diagnosis !== 'object') return []
+      const aggregates = Array.isArray(diagnosis.aggregates) ? diagnosis.aggregates : []
+      if (aggregates.length === 0) return []
+      const targetIds = new Set()
+      if (question !== null && typeof question === 'object' && Array.isArray(question.verificationTargets)) {
+        for (const value of question.verificationTargets) {
+          if (typeof value === 'string' && value.trim() !== '') targetIds.add(value.trim())
+        }
+      }
+      const deckKey = typeof deckId === 'string' ? deckId : ''
+      const questionKey = typeof questionId === 'string' ? questionId : ''
+      const targets = []
+      for (const aggregate of aggregates) {
+        if (aggregate === null || typeof aggregate !== 'object') continue
+        const id = typeof aggregate.id === 'string' ? aggregate.id : ''
+        let relevant = id !== '' && targetIds.has(id)
+        if (!relevant && deckKey !== '' && questionKey !== '' && Array.isArray(aggregate.evidence)) {
+          for (const record of aggregate.evidence) {
+            const identity = record !== null && typeof record === 'object'
+              && record.questionIdentity !== null && typeof record.questionIdentity === 'object'
+              ? record.questionIdentity
+              : null
+            if (identity !== null && identity.deckId === deckKey && identity.questionId === questionKey) {
+              relevant = true
+              break
+            }
+          }
+        }
+        if (relevant) targets.push(aggregate)
+      }
+      return targets
+    }
+
+    /** Question-level variant/family metadata; family ids never imply a variant type. */
+    function notebookDiagnosisQuestionMeta(question, t) {
+      if (question === null || typeof question !== 'object') return null
+      const familyId = typeof question.variantFamilyId === 'string'
+        ? question.variantFamilyId.trim()
+        : ''
+      const explicitType = question.variant !== null && typeof question.variant === 'object'
+        && typeof question.variant.type === 'string'
+        ? question.variant.type.trim()
+        : ''
+      const knownType = LEARNING_DIAGNOSIS_VARIANT_TYPES.includes(explicitType)
+      const variantText = explicitType !== ''
+        ? learningDiagnosisVariantLabel(explicitType, t)
+        : (familyId !== ''
+          ? t('analytics.diagnosis.variantType.unknown')
+          : t('analytics.diagnosis.variantType.none'))
+      return h('div', { className: 'dshq-mistake-diagnosis-meta' },
+        h('span', null,
+          h('span', { className: 'dshq-mistake-diagnosis-meta-label' },
+            t('analytics.diagnosis.familiesLabel')),
+          familyId !== ''
+            ? h(MathText, { text: familyId, t, inline: true })
+            : h('span', { className: 'dshq-mistake-diagnosis-unknown' },
+              t('analytics.diagnosis.familyNone'))),
+        h('span', null,
+          h('span', { className: 'dshq-mistake-diagnosis-meta-label' },
+            t('analytics.diagnosis.variantLabel')),
+          h('span', {
+            className: knownType ? undefined : 'dshq-mistake-diagnosis-unknown',
+          }, variantText)))
+    }
+
+    /**
+     * Per-card diagnosis panel.  Its request state is local to this component,
+     * so expanding/copying on one mistake never affects another card.
+     */
+    function MistakeDiagnosisPanel({ question, targets, decks, t, onOpenQuestion }) {
+      const [requestState, setRequestState] = useState(null)
+      const safeTargets = Array.isArray(targets) ? targets : []
+      if (safeTargets.length === 0) return null
+      const safeDecks = Array.isArray(decks) ? decks : []
+
+      function handleCopyRequest(target) {
+        if (target === null || typeof target !== 'object') return
+        if (learningDiagnosisSupportingCount(target) <= 0) return
+        if (typeof buildVariantGenerationRequest !== 'function') return
+        let markdown = ''
+        try {
+          markdown = buildVariantGenerationRequest([target], {
+            language: learningLanguage(t),
+            targetIds: [target.id],
+            includeSourceRefs: true,
+          })
+        } catch (error) {
+          markdown = ''
+        }
+        const text = typeof markdown === 'string' ? markdown : ''
+        const id = typeof target.id === 'string' ? target.id : ''
+        setRequestState({ id, text, ok: null })
+        learningWriteClipboard(text, (ok) => setRequestState({ id, text, ok }))
+      }
+
+      return h('details', { className: 'dshq-mistake-diagnosis' },
+        h('summary', { className: 'dshq-mistake-diagnosis-summary' },
+          t('analytics.diagnosis.notebookTitle', { n: safeTargets.length })),
+        h('div', { className: 'dshq-mistake-diagnosis-body' },
+          notebookDiagnosisQuestionMeta(question, t),
+          h('div', { className: 'dshq-mistake-diagnosis-limits' },
+            h('div', { className: 'dshq-mistake-diagnosis-limits-title' },
+              t('analytics.diagnosis.limitations.title')),
+            h('p', { className: 'dshq-mistake-diagnosis-limits-body' },
+              t('analytics.diagnosis.limitations.body'))),
+          h('div', { className: 'dshq-mistake-diagnosis-list' },
+            safeTargets.map((target, index) => learningDiagnosisTargetRow(
+              target, index, safeDecks, t, onOpenQuestion, handleCopyRequest, requestState)))))
+    }
+
+    function MistakeCard({ row, t, onView, onRedo, onToggle, onRemove, diagnosis, decks, onOpenQuestion }) {
       const { question, deck, rec } = row
+      const diagnosisTargets = notebookDiagnosisTargets(diagnosis, row.deckId, row.qid, question)
       const mastered = rec.masteredAt !== null
       const lastPick = rec.lastPick
       const hasPick = lastPick !== null && lastPick !== undefined
@@ -59,6 +178,15 @@
             h('span', null, t('mistakes.lastAt', { time: formatTime(rec.lastAt) })),
             mastered ? h('span', null, t('mistakes.masteredAt', { time: formatTime(rec.masteredAt) })) : null)
           : null,
+        diagnosisTargets.length > 0
+          ? h(MistakeDiagnosisPanel, {
+            question,
+            targets: diagnosisTargets,
+            decks,
+            t,
+            onOpenQuestion,
+          })
+          : null,
         h('div', { className: 'dshq-mistake-actions' },
           question
             ? h('button', { type: 'button', className: 'dshq-button', onClick: () => onView(row) }, t('mistakes.viewSolution'))
@@ -73,7 +201,10 @@
           h('button', { type: 'button', className: 'dshq-button', onClick: () => onRemove(row) }, t('mistakes.remove'))))
     }
 
-    function NotebookMain({ rows, filter, setFilter, counts, t, onBack, onView, onRedo, onToggle, onRemove }) {
+    function NotebookMain({
+      rows, filter, setFilter, counts, t, onBack, onView, onRedo, onToggle, onRemove,
+      diagnosis, decks, onOpenQuestion,
+    }) {
       const filtered = rows.filter((row) => (filter === 'all'
         ? true
         : filter === 'mastered'
@@ -106,7 +237,10 @@
             ? h('div', { className: 'dshq-empty', style: { padding: '36px 16px' } },
               h('p', null, t('mistakes.emptyFiltered')))
             : h('div', { className: 'dshq-mistake-list' },
-              filtered.map((row) => h(MistakeCard, { key: row.key, row, t, onView, onRedo, onToggle, onRemove }))))
+              filtered.map((row) => h(MistakeCard, {
+                key: row.key, row, t, onView, onRedo, onToggle, onRemove,
+                diagnosis, decks, onOpenQuestion,
+              }))))
     }
 
     function NotebookAside({ counts, t, onReviewAll, onClearMastered }) {

@@ -222,6 +222,12 @@
         : null
 
       const analyticsSummary = useMemo(() => buildQuizOverview(history).summary, [history])
+      // Built once per history/deck change for the notebook; cards split it by
+      // their own question/option evidence without recomputing the diagnosis.
+      const notebookDiagnosis = useMemo(
+        () => buildMisconceptionDiagnosisView(history, decks, {}),
+        [history, decks],
+      )
       const headerMode = view === 'analytics'
         ? 'analytics'
         : view === 'mistakes' ? 'notebook' : queue ? 'review' : 'practice'
@@ -273,9 +279,7 @@
           ? 'review'
           : retryKeysRef.current.has(questionKey)
             ? 'retry'
-            : (typeof item.variantFamilyId === 'string' && item.variantFamilyId.trim() !== ''
-              ? 'transfer'
-              : 'practice')
+            : 'practice'
         const attempt = buildLearningAttempt({
           id: createAttemptId(submittedAt),
           deck,
@@ -287,6 +291,7 @@
           mode,
           explanationViewedBefore: explanationSeenRef.current.has(questionKey),
           attemptNumber: 1 + countQuestionAttempts(historyRef.current, deck.id, item.id, questionVersion(item)),
+          eventSchemaVersion: QUIZ_EVENT_SCHEMA_VERSION,
         })
         const appended = attempt
           ? appendAttempt(attempt, { details: true })
@@ -958,6 +963,9 @@
           setFilter,
           counts,
           t,
+          diagnosis: notebookDiagnosis,
+          decks,
+          onOpenQuestion: openQuestion,
           onBack: () => setView('practice'),
           onView: (row) => openRow(row, false),
           onRedo: (row) => openRow(row, true),

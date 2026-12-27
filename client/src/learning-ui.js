@@ -12,7 +12,8 @@
  * Requires: h + React hooks (factory prologue); MathText/CheckIcon/CrossIcon/
  * ChevronIcon (components.js); formatTime/lettersFor (state.js); statBox
  * (notebook.js); buildQuizDashboardView/buildQuizOverview/formatPercent/
- * buildLearningSummary/detectLanguage (analytics.js).
+ * buildLearningSummary/detectLanguage (analytics.js); buildVariantGenerationRequest
+ * (diagnosis.js) for the per-row targeted verification request.
  */
 
     function StatsIcon({ size = 16 }) {
@@ -124,6 +125,412 @@
         if (exists) return { deckId: ref.deckId, questionId: ref.questionId }
       }
       return null
+    }
+
+    const LEARNING_DIAGNOSIS_STATES = ['suspected', 'repeated', 'needs_verification', 'improving', 'needs_reassessment']
+    const LEARNING_DIAGNOSIS_EVIDENCE_TYPES = ['supporting', 'counterevidence', 'inconclusive']
+    const LEARNING_DIAGNOSIS_VARIANT_TYPES = ['original', 'parameter', 'structural', 'counterexample', 'inverse', 'transfer']
+    const LEARNING_DIAGNOSIS_RELATIONS = ['same_misconception', 'same_family', 'shared_knowledge']
+    const LEARNING_DIAGNOSIS_EVIDENCE_LIMIT = 20
+    const LEARNING_DIAGNOSIS_LIST_LIMIT = 10
+
+    function learningDiagnosisArray(value) {
+      return Array.isArray(value) ? value : []
+    }
+
+    function learningDiagnosisCount(value, fallback = 0) {
+      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return Math.floor(value)
+      return fallback
+    }
+
+    function learningDiagnosisSupportingCount(target) {
+      if (target === null || typeof target !== 'object') return 0
+      if (typeof target.supportingEvidenceCount === 'number' && Number.isFinite(target.supportingEvidenceCount)) {
+        return Math.max(0, Math.floor(target.supportingEvidenceCount))
+      }
+      if (typeof target.occurrences === 'number' && Number.isFinite(target.occurrences)) {
+        return Math.max(0, Math.floor(target.occurrences))
+      }
+      let count = 0
+      for (const record of learningDiagnosisArray(target.evidence)) {
+        if (record !== null && typeof record === 'object' && record.evidenceType === 'supporting') count++
+      }
+      return count
+    }
+
+    function learningDiagnosisStateKey(value) {
+      return LEARNING_DIAGNOSIS_STATES.includes(value) ? value : 'unknown'
+    }
+
+    function learningDiagnosisStateLabel(value, t) {
+      return t(`analytics.diagnosis.state.${learningDiagnosisStateKey(value)}`)
+    }
+
+    function learningDiagnosisEvidenceTypeLabel(value, t) {
+      const type = LEARNING_DIAGNOSIS_EVIDENCE_TYPES.includes(value) ? value : 'unknown'
+      return t(`analytics.diagnosis.evidenceType.${type}`)
+    }
+
+    function learningDiagnosisVariantLabel(value, t) {
+      const type = LEARNING_DIAGNOSIS_VARIANT_TYPES.includes(value) ? value : 'unknown'
+      return t(`analytics.diagnosis.variantType.${type}`)
+    }
+
+    function learningDiagnosisRelationLabel(value, t) {
+      const relation = LEARNING_DIAGNOSIS_RELATIONS.includes(value) ? value : 'unknown'
+      return t(`analytics.diagnosis.relation.${relation}`)
+    }
+
+    function learningDiagnosisConfidenceLabel(value, t) {
+      return Number.isInteger(value) && value >= 1 && value <= 4 ? t(`confidence.${value}`) : t('confidence.none')
+    }
+
+    function learningDiagnosisModeLabel(value, t) {
+      const modes = ['practice', 'retry', 'review', 'transfer']
+      return modes.includes(value) ? t(`analytics.mode.${value}`) : t('analytics.diagnosis.unknownValue')
+    }
+
+    function learningDiagnosisReasonLabel(value, t) {
+      const keys = {
+        'retry': 'retry',
+        'explanation-viewed': 'explanationViewed',
+        'same-question': 'sameQuestion',
+        'not-independent': 'notIndependent',
+        'repeated-verification': 'repeatedVerification',
+        'verification-incorrect': 'verificationIncorrect',
+      }
+      const key = typeof value === 'string' && Object.prototype.hasOwnProperty.call(keys, value)
+        ? keys[value]
+        : null
+      return key === null ? null : t(`analytics.diagnosis.reason.${key}`)
+    }
+
+    function learningDiagnosisQuestion(deckId, questionId, questionVersion, decks) {
+      const deck = learningDeckById(decks, deckId)
+      if (deck === null || typeof questionId !== 'string') {
+        return { available: false, deck: null, question: null, deckId, questionId, questionVersion }
+      }
+      const questions = Array.isArray(deck.questions) ? deck.questions : []
+      const question = questions.find((item) => item !== null && typeof item === 'object' && item.id === questionId) ?? null
+      return {
+        available: question !== null,
+        deck,
+        question,
+        deckId,
+        questionId,
+        questionVersion,
+      }
+    }
+
+    function learningDiagnosisDeckTitle(deck) {
+      return deck !== null && deck !== undefined && typeof deck.title === 'string' && deck.title.trim() !== ''
+        ? deck.title
+        : ''
+    }
+
+    function learningDiagnosisRefText(deckId, questionId, questionVersion) {
+      const parts = []
+      for (const value of [deckId, questionId, questionVersion]) {
+        if (typeof value === 'string' && value !== '') parts.push(value)
+      }
+      return parts.join(' / ')
+    }
+
+    function learningDiagnosisQuestionLine(identity, decks, t) {
+      const ref = identity !== null && typeof identity === 'object' ? identity : {}
+      const resolved = learningDiagnosisQuestion(ref.deckId, ref.questionId, ref.questionVersion, decks)
+      const refText = learningDiagnosisRefText(ref.deckId, ref.questionId, ref.questionVersion)
+      const title = resolved.available ? learningDiagnosisDeckTitle(resolved.deck) : ''
+      if (title !== '') {
+        return h('div', { className: 'dshq-learning-diagnosis-question' },
+          h(MathText, { text: title, t, inline: true }),
+          h('span', null, ` · ${refText}`))
+      }
+      return h('div', { className: 'dshq-learning-diagnosis-question' },
+        h('span', null, refText !== '' ? refText : '—'),
+        resolved.available
+          ? null
+          : h('span', { className: 'dshq-learning-diagnosis-unavailable' }, t('analytics.diagnosis.evidence.unresolved')))
+    }
+
+    function learningDiagnosisEvidenceItem(record, index, decks, t) {
+      const item = record !== null && typeof record === 'object' ? record : {}
+      const identity = item.questionIdentity !== null && typeof item.questionIdentity === 'object'
+        ? item.questionIdentity
+        : {}
+      const type = LEARNING_DIAGNOSIS_EVIDENCE_TYPES.includes(item.evidenceType) ? item.evidenceType : 'unknown'
+      const eventId = learningTextOr(item.eventId, '')
+      const options = lettersFor(item.optionIndexes)
+      const explanation = t(`analytics.diagnosis.flag.${item.explanationViewedBefore === true ? 'yes' : 'no'}`)
+      const reason = learningDiagnosisReasonLabel(item.reason, t)
+      const key = eventId !== '' ? `evidence:${eventId}:${index}` : `evidence:${index}`
+      return h('li', { key, className: 'dshq-learning-diagnosis-evidence' },
+        h('div', { className: 'dshq-learning-diagnosis-evidence-head' },
+          h('span', { className: `dshq-learning-diagnosis-type is-${type}` },
+            learningDiagnosisEvidenceTypeLabel(item.evidenceType, t)),
+          h('span', { className: 'dshq-learning-diagnosis-time' }, formatTime(item.timestamp) || '—'),
+          eventId !== ''
+            ? h('span', { className: 'dshq-learning-diagnosis-event' },
+              t('analytics.diagnosis.evidence.event', { id: eventId }))
+            : null),
+        learningDiagnosisQuestionLine(identity, decks, t),
+        h('div', { className: 'dshq-learning-diagnosis-evidence-meta' },
+          h('span', null, t('analytics.diagnosis.evidence.variant', {
+            variant: learningDiagnosisVariantLabel(item.variantType, t),
+          })),
+          h('span', null, t('analytics.diagnosis.evidence.confidence', {
+            confidence: learningDiagnosisConfidenceLabel(item.confidence, t),
+          })),
+          h('span', null, t('analytics.diagnosis.evidence.mode', {
+            mode: learningDiagnosisModeLabel(item.mode, t),
+          })),
+          h('span', null, t('analytics.diagnosis.evidence.explanation', { value: explanation })),
+          reason !== null
+            ? h('span', { className: 'dshq-learning-diagnosis-reason' },
+              `${t('analytics.diagnosis.reason.label')} ${reason}`)
+            : null,
+          h('span', null, t('analytics.diagnosis.evidence.options', {
+            letters: options !== '' ? options : '—',
+          }))))
+    }
+
+    function learningDiagnosisEvidenceList(target, decks, t) {
+      const evidence = learningDiagnosisArray(target.evidence)
+      const shown = evidence.slice(0, LEARNING_DIAGNOSIS_EVIDENCE_LIMIT)
+      return h('details', { className: 'dshq-learning-diagnosis-details' },
+        h('summary', { className: 'dshq-learning-diagnosis-summary' },
+          `${t('analytics.diagnosis.details')} · ${t('analytics.diagnosis.evidence.total', { n: evidence.length })}`),
+        evidence.length === 0
+          ? h('p', { className: 'dshq-learning-diagnosis-note' }, t('analytics.diagnosis.evidence.empty'))
+          : h('ul', { className: 'dshq-learning-diagnosis-evidence-list' },
+            shown.map((record, index) => learningDiagnosisEvidenceItem(record, index, decks, t))),
+        evidence.length > shown.length
+          ? h('p', { className: 'dshq-learning-diagnosis-more' },
+            t('analytics.diagnosis.evidence.more', { n: evidence.length - shown.length }))
+          : null)
+    }
+
+    function learningDiagnosisSources(target, decks, t) {
+      const refs = learningDiagnosisArray(target.questionRefs)
+        .filter((ref) => ref !== null && typeof ref === 'object')
+      if (refs.length === 0) return null
+      const shown = refs.slice(0, LEARNING_DIAGNOSIS_LIST_LIMIT)
+      return h('div', { className: 'dshq-learning-diagnosis-sources' },
+        h('div', { className: 'dshq-learning-diagnosis-mini-title' }, t('analytics.diagnosis.sources.title')),
+        h('ul', { className: 'dshq-learning-diagnosis-sources-list' },
+          shown.map((ref, index) => h('li', {
+            key: `source:${index}`,
+            className: 'dshq-learning-diagnosis-source',
+          }, learningDiagnosisQuestionLine(ref, decks, t)))),
+        refs.length > shown.length
+          ? h('p', { className: 'dshq-learning-diagnosis-more' },
+            t('analytics.diagnosis.sources.more', { n: refs.length - shown.length }))
+          : null)
+    }
+
+    function learningDiagnosisRelatedItem(item, index, decks, t, onOpenQuestion) {
+      const resolved = learningDiagnosisQuestion(item.deckId, item.questionId, item.questionVersion, decks)
+      const openable = learningOpenableRef([{
+        deckId: item.deckId,
+        questionId: item.questionId,
+      }], decks)
+      const title = (resolved.available ? learningDiagnosisDeckTitle(resolved.deck) : '')
+        || learningTextOr(item.deckTitle, '')
+      const refText = learningDiagnosisRefText(item.deckId, item.questionId, item.questionVersion)
+      const relation = learningDiagnosisRelationLabel(item.relation, t)
+      const variant = learningDiagnosisVariantLabel(item.variantType, t)
+      const family = learningTextOr(item.variantFamilyId, '')
+      const meta = [
+        h('span', { key: 'relation' },
+          t('analytics.diagnosis.related.relation', { relation })),
+        h('span', { key: 'variant' },
+          t('analytics.diagnosis.related.variant', { variant })),
+        family !== ''
+          ? h('span', { key: 'family' }, t('analytics.diagnosis.related.family', { family }))
+          : null,
+        h('span', { key: 'version' },
+          t('analytics.diagnosis.evidence.version', { version: item.questionVersion || '—' })),
+      ].filter(Boolean)
+      return h('li', { key: `related:${index}`, className: 'dshq-learning-diagnosis-related-row' },
+        h('div', { className: 'dshq-learning-diagnosis-related-info' },
+          title !== ''
+            ? h('div', { className: 'dshq-learning-diagnosis-question' },
+              h(MathText, { text: title, t, inline: true }),
+              h('span', null, ` · ${refText}`))
+            : h('div', { className: 'dshq-learning-diagnosis-question' },
+              refText !== '' ? refText : '—'),
+          resolved.available
+            ? null
+            : h('div', { className: 'dshq-learning-diagnosis-unavailable' },
+              t('analytics.diagnosis.related.unavailable')),
+          h('div', { className: 'dshq-learning-diagnosis-related-meta' }, meta)),
+        openable !== null && typeof onOpenQuestion === 'function'
+          ? h('button', {
+            type: 'button',
+            className: 'dshq-button',
+            onClick: () => onOpenQuestion(openable.deckId, openable.questionId),
+          }, t('analytics.diagnosis.related.open'))
+          : null)
+    }
+
+    function learningDiagnosisRelated(target, decks, t, onOpenQuestion) {
+      const related = learningDiagnosisArray(target.relatedQuestions)
+        .filter((item) => item !== null && typeof item === 'object')
+      const shown = related.slice(0, LEARNING_DIAGNOSIS_LIST_LIMIT)
+      const children = []
+      children.push(h('div', { key: 'title', className: 'dshq-learning-diagnosis-mini-title' },
+        t('analytics.diagnosis.related.title')))
+      if (related.length === 0) {
+        children.push(h('p', { key: 'empty', className: 'dshq-learning-diagnosis-note' },
+          t('analytics.diagnosis.related.empty')))
+      } else {
+        children.push(h('ul', { key: 'list', className: 'dshq-learning-diagnosis-related-list' },
+          shown.map((item, index) => learningDiagnosisRelatedItem(item, index, decks, t, onOpenQuestion))))
+      }
+      if (related.length > shown.length) {
+        children.push(h('p', { key: 'more', className: 'dshq-learning-diagnosis-more' },
+          t('analytics.diagnosis.related.more', { n: related.length - shown.length })))
+      }
+      return h('div', { className: 'dshq-learning-diagnosis-related' }, children)
+    }
+
+    function learningDiagnosisVerificationResults(target, t) {
+      const results = learningDiagnosisArray(target.recentIndependentVerificationResults)
+        .filter((result) => result !== null && typeof result === 'object')
+      if (results.length === 0) {
+        return h('p', { className: 'dshq-learning-diagnosis-note' },
+          t('analytics.diagnosis.verificationResults.empty'))
+      }
+      let correct = 0
+      let wrong = 0
+      for (const result of results) {
+        if (result.correct === true) correct++
+        else if (result.correct === false) wrong++
+      }
+      return h('div', { className: 'dshq-learning-diagnosis-verification-results' },
+        h('span', { className: 'dshq-learning-diagnosis-mini-title' },
+          t('analytics.diagnosis.verificationResults.title')),
+        h('span', { className: 'dshq-learning-diagnosis-note' },
+          t('analytics.diagnosis.verificationResults.summary', {
+            n: results.length,
+            correct,
+            wrong,
+          })))
+    }
+
+    function learningDiagnosisVerification(target, t, requestState, onCopyRequest) {
+      const canRequest = learningDiagnosisSupportingCount(target) > 0
+        && typeof onCopyRequest === 'function'
+        && typeof buildVariantGenerationRequest === 'function'
+      const id = typeof target.id === 'string' ? target.id : ''
+      const state = requestState !== null && typeof requestState === 'object'
+        && id !== '' && requestState.id === id
+        ? requestState
+        : null
+      return h('div', { className: 'dshq-learning-diagnosis-verification' },
+        h('div', { className: 'dshq-learning-diagnosis-mini-title' },
+          t('analytics.diagnosis.verification.title')),
+        h('p', { className: 'dshq-learning-diagnosis-note' },
+          t('analytics.diagnosis.verification.hint')),
+        h('button', {
+          type: 'button',
+          className: 'dshq-button is-primary',
+          disabled: !canRequest,
+          onClick: () => {
+            if (canRequest) onCopyRequest(target)
+          },
+        }, t('analytics.diagnosis.verification.copy')),
+        canRequest
+          ? null
+          : h('p', { className: 'dshq-learning-diagnosis-note' },
+            t('analytics.diagnosis.verification.disabled')),
+        state !== null && state.ok === true
+          ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' },
+            t('analytics.diagnosis.verification.copied'))
+          : null,
+        state !== null && state.ok === false
+          ? h('p', { className: 'dshq-learning-status is-error', role: 'alert' },
+            t('analytics.diagnosis.verification.copyFailed'))
+          : null,
+        state !== null && state.ok === false
+          ? h('pre', { className: 'dshq-summary-preview', tabIndex: 0, readOnly: true },
+            state.text || '')
+          : null)
+    }
+
+    function learningDiagnosisTargetRow(target, index, decks, t, onOpenQuestion, onCopyRequest, requestState) {
+      const item = target !== null && typeof target === 'object' ? target : {}
+      const fallback = learningTextOr(item.id, t('analytics.untaggedTopic'))
+      const label = learningTextOr(item.label, fallback)
+      const key = typeof item.id === 'string' && item.id !== '' ? `diagnosis:${item.id}` : `diagnosis:${index}`
+      const stateKey = learningDiagnosisStateKey(item.state)
+      const category = learningTextOr(item.category, '')
+      const knowledgeIds = []
+      for (const value of [...learningDiagnosisArray(item.knowledgeIds), item.knowledgeId]) {
+        if (typeof value === 'string' && value.trim() !== '' && !knowledgeIds.includes(value)) knowledgeIds.push(value)
+      }
+      const tags = []
+      if (category !== '') {
+        tags.push(h('div', { key: 'category' }, h(MathText, { text: category, t, inline: true })))
+      }
+      knowledgeIds.forEach((value, idIndex) => {
+        tags.push(h('div', { key: `knowledge:${idIndex}` },
+          h(MathText, { text: value, t, inline: true })))
+      })
+      const supporting = learningDiagnosisSupportingCount(item)
+      const counter = learningDiagnosisCount(item.counterevidenceCount)
+      const inconclusive = learningDiagnosisCount(item.inconclusiveCount)
+      const questions = learningDiagnosisCount(item.distinctQuestions)
+      const familyIds = []
+      for (const value of learningDiagnosisArray(item.familyIds)) {
+        if (typeof value === 'string' && value.trim() !== '' && !familyIds.includes(value)) familyIds.push(value)
+      }
+      const families = learningDiagnosisCount(item.distinctFamilies, familyIds.length)
+      const hce = learningDiagnosisCount(item.highConfidenceErrors)
+      const variantKeys = []
+      for (const value of learningDiagnosisArray(item.variantTypes)) {
+        if (typeof value === 'string' && LEARNING_DIAGNOSIS_VARIANT_TYPES.includes(value)
+          && !variantKeys.includes(value)) variantKeys.push(value)
+      }
+      const variantText = variantKeys.length > 0
+        ? variantKeys.map((value) => t(`analytics.diagnosis.variantType.${value}`)).join(' / ')
+        : (familyIds.length > 0
+          ? t('analytics.diagnosis.variantUnknown')
+          : t('analytics.diagnosis.variantType.none'))
+      return h('div', { key, className: 'dshq-learning-misconception dshq-learning-diagnosis' },
+        h('div', { className: 'dshq-learning-misconception-body dshq-learning-diagnosis-body' },
+          h('div', { className: 'dshq-learning-diagnosis-head' },
+            h('div', { className: 'dshq-learning-misconception-label' },
+              h(MathText, { text: label, t, inline: true })),
+            h('span', { className: `dshq-learning-diagnosis-state is-${stateKey}` },
+              learningDiagnosisStateLabel(item.state, t))),
+          tags.length > 0
+            ? h('div', { className: 'dshq-learning-misconception-tags' }, tags)
+            : null,
+          h('div', { className: 'dshq-learning-misconception-meta dshq-learning-diagnosis-meta' },
+            h('span', null, t('analytics.diagnosis.supporting', { n: supporting })),
+            h('span', null, t('analytics.diagnosis.counterevidence', { n: counter })),
+            h('span', null, t('analytics.diagnosis.inconclusive', { n: inconclusive })),
+            h('span', null, t('analytics.diagnosis.questions', { n: questions })),
+            h('span', null, t('analytics.diagnosis.families', { n: families })),
+            h('span', null, t('analytics.diagnosis.highConfidenceErrors', { n: hce }))),
+          h('div', { className: 'dshq-learning-diagnosis-variants' },
+            h('span', { className: 'dshq-learning-diagnosis-variant-label' },
+              t('analytics.diagnosis.familiesLabel')),
+            familyIds.length > 0
+              ? h('span', null, h(MathText, { text: familyIds.join(', '), t, inline: true }))
+              : h('span', { className: 'dshq-learning-diagnosis-unknown' },
+                t('analytics.diagnosis.familyNone')),
+            h('span', { className: 'dshq-learning-diagnosis-variant-label' },
+              t('analytics.diagnosis.variantLabel')),
+            h('span', {
+              className: variantKeys.length > 0 ? undefined : 'dshq-learning-diagnosis-unknown',
+            }, variantText)),
+          learningDiagnosisEvidenceList(item, decks, t),
+          learningDiagnosisVerificationResults(item, t),
+          learningDiagnosisSources(item, decks, t),
+          learningDiagnosisRelated(item, decks, t, onOpenQuestion),
+          learningDiagnosisVerification(item, t, requestState, onCopyRequest)))
     }
 
     function learningConfidenceLabel(attempt, t) {
@@ -282,6 +689,7 @@
       const [copyStatus, setCopyStatus] = useState(null)
       const [summaryMarkdown, setSummaryMarkdown] = useState('')
       const [clearStatus, setClearStatus] = useState(null)
+      const [requestState, setRequestState] = useState(null)
 
       useEffect(() => {
         setTopicLimit(20)
@@ -302,6 +710,14 @@
       const summary = view.summary
       const topics = Array.isArray(view.topics) ? view.topics : []
       const misconceptions = Array.isArray(view.misconceptions) ? view.misconceptions : []
+      const diagnosis = view.diagnosis !== null && typeof view.diagnosis === 'object'
+        ? view.diagnosis
+        : null
+      const diagnosisTargets = diagnosis !== null
+        && diagnosis.plan !== null && typeof diagnosis.plan === 'object'
+        && Array.isArray(diagnosis.plan.targets)
+        ? diagnosis.plan.targets
+        : null
       const historyRows = Array.isArray(view.historyRows) ? view.historyRows : []
       const attemptCount = Array.isArray(view.attempts) ? view.attempts.length : safeAttempts.length
       const periodLabel = t(`analytics.period.${period}`)
@@ -336,6 +752,26 @@
         const text = typeof markdown === 'string' ? markdown : ''
         setSummaryMarkdown(text)
         learningWriteClipboard(text, (ok) => setCopyStatus(ok ? 'ok' : 'error'))
+      }
+
+      function handleCopyRequest(target) {
+        if (target === null || typeof target !== 'object') return
+        if (learningDiagnosisSupportingCount(target) <= 0) return
+        if (typeof buildVariantGenerationRequest !== 'function') return
+        let markdown = ''
+        try {
+          markdown = buildVariantGenerationRequest([target], {
+            language: learningLanguage(t),
+            targetIds: typeof target.id === 'string' && target.id !== '' ? [target.id] : [],
+            includeSourceRefs: true,
+          })
+        } catch (error) {
+          markdown = ''
+        }
+        const text = typeof markdown === 'string' ? markdown : ''
+        const id = typeof target.id === 'string' ? target.id : ''
+        setRequestState({ id, text, ok: null })
+        learningWriteClipboard(text, (ok) => setRequestState({ id, text, ok }))
       }
 
       function handleClear() {
@@ -449,17 +885,32 @@
             }, t('analytics.loadMore')))
           : null)
 
+      const misconceptionEmpty = h('div', { className: 'dshq-learning-empty-note' },
+        h('div', null, t('analytics.misconceptions.empty')),
+        h('div', { className: 'dshq-hint' }, t('analytics.misconceptions.emptyHint')))
+      const misconceptionList = diagnosisTargets !== null
+        ? (diagnosisTargets.length === 0
+          ? misconceptionEmpty
+          : h('div', { className: 'dshq-learning-list' },
+            diagnosisTargets.map((target, index) => learningDiagnosisTargetRow(
+              target, index, safeDecks, t, onOpenQuestion, handleCopyRequest, requestState))))
+        : (misconceptions.length === 0
+          ? misconceptionEmpty
+          : h('div', { className: 'dshq-learning-list' },
+            misconceptions.map((entry, index) => learningMisconceptionRow(entry, index, safeDecks, t, onOpenQuestion))))
       const misconceptionSection = h('section', {
         className: 'dshq-learning-section', 'aria-label': t('analytics.misconceptions'),
       },
       h('div', { className: 'dshq-learning-section-head' },
         h('h3', { className: 'dshq-learning-section-title' }, t('analytics.misconceptions'))),
-      misconceptions.length === 0
-        ? h('div', { className: 'dshq-learning-empty-note' },
-          h('div', null, t('analytics.misconceptions.empty')),
-          h('div', { className: 'dshq-hint' }, t('analytics.misconceptions.emptyHint')))
-        : h('div', { className: 'dshq-learning-list' },
-          misconceptions.map((entry, index) => learningMisconceptionRow(entry, index, safeDecks, t, onOpenQuestion))))
+      diagnosisTargets !== null && diagnosisTargets.length > 0
+        ? h('div', { className: 'dshq-learning-diagnosis-limits' },
+          h('div', { className: 'dshq-learning-diagnosis-limits-title' },
+            t('analytics.diagnosis.limitations.title')),
+          h('p', { className: 'dshq-learning-diagnosis-limits-body' },
+            t('analytics.diagnosis.limitations.body')))
+        : null,
+      misconceptionList)
 
       const historySection = h('section', { className: 'dshq-learning-section', 'aria-label': t('analytics.history') },
         h('div', { className: 'dshq-learning-section-head' },

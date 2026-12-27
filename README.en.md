@@ -48,6 +48,12 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
   keeps the source and shows a short diagnostic.
 - **Mistake log**: wrong answers are collected automatically; filter, review the solution, redo,
   mark fixed, or review all open mistakes in a queue. A correct retry marks the entry fixed.
+  Since v1.3.0 a mistake card can expand the same diagnosis evidence as the dashboard: states,
+  supporting/counterevidence/inconclusive counts, evidence details, related questions,
+  family/variant metadata, limits, and a per-target copy-variant-request action. The notebook
+  uses all local history (not the dashboard's period selector) and only shows targets linked to
+  that question by actual evidence or explicit verification targets (never by unselected/correct
+  option tags).
 - **`/skill dsh-quiz <topic>`**: the skill asks the agent to check existing decks, build a
   topic × cognitive-level blueprint, design 15–20 items (with 1–2 chain/fusion capstones and
   6–8-statement combination items), compute and independently re-check every answer and
@@ -58,14 +64,24 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
 - **Learning history and confidence**: every submission appends one immutable local learning event
   with the question-content version, the selected and correct answers, correctness, an optional
   four-level confidence (Guess / Unsure / Fairly confident / Very confident, `null` when unset),
-  mode (practice / retry / review / transfer), timing, whether the solution had been seen, and
-  misconception ids. Retry, reset, mistake review and refresh never delete history.
+  mode (practice / retry / review; since v1.3.0 a variant family no longer auto-records
+  `transfer`, while historical `transfer` events stay readable), timing, whether the solution had
+  been seen, and misconception ids. Retry, reset, mistake review and refresh never delete history.
 - **Learning analytics**: the sidebar's Learning entry shows an overview (overall, first-attempt,
   retry and review accuracy, high-confidence error rate), topic performance grouped by
-  subject + topic (sortable by low accuracy or recent errors), repeated misconceptions, rolling
-  7-day / 30-day / all periods, and paginated recent history.
+  subject + topic (sortable by low accuracy or recent errors), misconception evidence and states,
+  rolling 7-day / 30-day / all periods, and paginated recent history.
+- **Misconception evidence and variant generation (v1.3.0, unreleased)**: expand per-misconception
+  evidence in the dashboard and mistake notebook (source questions, option indexes, versions, modes, confidence,
+  explanation-seen flag, `eventId`); distinguish supporting evidence, independent counterevidence
+  and inconclusive verification; see suspected/repeated/needs_verification/improving/
+  needs_reassessment states, distinct questions/families and related questions; copy a structured
+  variant-generation request per target to a DSH agent. States are local heuristic review hints,
+  not scientific diagnosis or mastery; see [docs/cognitive-diagnosis.md](docs/cognitive-diagnosis.md).
 - **Learning summary**: copy an aggregated Markdown summary from the dashboard and paste it back
   to the DSH agent for a new variant/transfer set. Only aggregates are copied; nothing is uploaded.
+  A separate on-demand button copies a target's variant-generation request (with an
+  untrusted-data warning and no prompt/answer/explanation/raw history).
 - **Delete decks**: the × on a deck card deletes it. Only after the Host confirms success does the
   page clear that deck's local answers, mistakes and learning history. The plugin ships no
   built-in decks, so every listed deck can be removed.
@@ -95,6 +111,31 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
 - **Misconceptions**: wrong options may carry optional `diagnosis { id, knowledgeId, label,
   category }`. Only a selected wrong option's `id` is attributed; missing correct options in a
   multi-select produce no diagnosis; free-text `note` is never guessed into an id.
+- **Evidence and states (v1.3.0)**: new submissions use explicit event `schemaVersion: 2` and freeze
+  a snapshot of the selected tagged wrong options (id/index/label/category/knowledge id) inside the
+  event payload; old v1 events stay readable and are never rewritten. Supporting evidence comes
+  only from selected tagged wrong options; only an independent, different-question, non-retry,
+  not-explanation-seen correct answer on an **explicit verification target** becomes
+  counterevidence. Generic correct answers, retries, explanation-seen answers and repeated correct
+  answers on the same target question do not count. Repeated correct answers on the same target
+  question never inflate counterevidence, and repeated wrong answers on the same target question
+  never inflate independent verification (`repeated-verification`); default thresholds are 2
+  repetitions, 2 distinct questions/families and 1 counterevidence and can be overridden by
+  policy. Snapshot metadata means later deck diagnosis edits cannot rewrite old evidence. The
+  dashboard computes the view over the selected period; see
+  [docs/cognitive-diagnosis.md](docs/cognitive-diagnosis.md) for limits.
+- **Deck metadata (v1.3.0)**: questions may carry optional `variant { type, source? }` (six
+  explicit relationship types; source references are provenance only, so deleting the source deck
+  does not break variants) and `verificationTargets` (up to 20 stable misconception ids, first
+  occurrence wins). `variantFamilyId` only groups questions and no longer implies a type or makes
+  ordinary attempts `transfer`. New fields are excluded from `questionVersion`; old questions and
+  events with only `variantFamilyId` remain valid.
+- **Targeted variant request**: per-target Markdown contains only subject, stable knowledge ids,
+  target misconception ids/state/counts, variant types, cognitive demands, optional source
+  references and a question count, with an untrusted-data warning; it excludes prompts, options,
+  answers, explanations and raw history. Copying happens only on a user click into the clipboard;
+  the client never automatically calls a model or the network. Authoring rules are in
+  [skill.md](skill.md).
 - **Clear history**: a separate, confirmed action clears only learning history and analytics; it
   never deletes decks, current answers or the mistake log. A corrupt or backup-only store can also be
   cleared, while a store schema version other than 1 or 2 is left untouched.
@@ -102,14 +143,21 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
   or 512 KiB only the oldest valid quiz attempts are pruned with a visible notice; unknown/future
   events are preserved and count toward the caps; corrupt raw data is first backed up to
   `dsh-quiz:history:v1:backup`; storage/quota failures are reported and never pretend to have saved.
-- **Copy summary**: uses `navigator.clipboard` locally for aggregated Markdown; the summary follows
-  the selected 7-day/30-day/all time range and states that period. A readonly fallback is shown when
-  clipboard access is unavailable. No new Host data route and no upload.
+- **Copy summary / variant request**: uses `navigator.clipboard` locally for aggregated Markdown;
+  the summary follows the selected 7-day/30-day/all time range and states that period. The targeted
+  variant request is generated and copied only on click, with a readonly preview on clipboard
+  failure. A readonly fallback is shown when clipboard access is unavailable. No new Host data
+  route and no upload.
 - **Delete decks**: local answers, mistakes and that deck's history are cleared only after the Host
   confirms deletion; a failed delete or a temporarily missing deck on refresh leaves history alone.
 - **Known limits**: history lives in one browser profile. LocalStorage read-modify-write is not an
   atomic cross-tab transaction; extreme concurrent writes can lose one event; clearing site data or
-  switching browsers/devices loses history (no sync).
+  switching browsers/devices loses history (no sync). Misconception states are heuristic evidence,
+  not clinically or psychometrically validated. Labels, families and source references are
+  user-controlled untrusted deck metadata: rendered as text and wrapped with a warning in requests,
+  never executed as instructions. A downgrade to v1.2.0 preserves v2 events as unknown/opaque but
+  does not project, count, prune or deck-purge them; upgrading restores reading them. See
+  [docs/learning-model.md](docs/learning-model.md).
 
 ## Deck format
 
@@ -117,9 +165,11 @@ Decks are plain JSON. The file name must be `<id>.json`, one deck is capped at 5
 (measured in bytes before writing), over-long fields fail with an error instead of being
 silently truncated, and math must be LaTeX inside `$...$` / `$$...$$` (no Unicode math, no bare
 `_`/`^`). Decks also accept optional `options[].diagnosis` metadata and question-level
-`variantFamilyId` / `knowledgeIds` for misconception-aware analytics and transfer practice. See
+`variantFamilyId` / `knowledgeIds`, plus v1.3.0 `variant { type, source? }` and
+`verificationTargets` for explicit variant relationships and misconception verification. See
 [docs/deck-format.md](docs/deck-format.md), [docs/learning-model.md](docs/learning-model.md),
-[docs/architecture.md](docs/architecture.md) and [skill.md](skill.md).
+[docs/architecture.md](docs/architecture.md), [docs/cognitive-diagnosis.md](docs/cognitive-diagnosis.md)
+and [skill.md](skill.md).
 
 ## Security
 
@@ -154,6 +204,62 @@ byte-size contract, deck validation bounds, refresh diffs, and the LaTeX normali
 matrices with KaTeX `bmatrix` and routes every matrix/label through the same renderer.
 
 ## Changelog
+
+### 1.3.0 (implemented, not released)
+
+> This v1.3.0 implementation is **unreleased**: `package.json` still says `1.2.0`; nothing has
+> been pushed, merged or tagged. Update the version and release artifacts only with explicit
+> authorization.
+
+Cognitive diagnosis and question-variant generation (no new Host route/tool/skill/runtime
+dependency; the three routes, three tools and one skill stay unchanged):
+
+- **Explicit event v2**: new attempts use `schemaVersion: 2`, keeping every v1 field and adding
+  required `misconceptionSnapshots` (selected tagged wrong options' id/index/label/category/
+  knowledge id, ordered like `misconceptionIds`) plus optional `variant` and
+  `verificationTargets`. The envelope keeps exactly the same eight generic fields; quiz-specific
+  data never enters the generic envelope. v1 events stay frozen, readable and never rewritten;
+  malformed known v1/v2 events are quarantined; quiz v3+ and unknown events remain opaque. Store
+  schema stays 2 and the flat projection stays `schemaVersion: 1` (v2 projections add
+  `eventSchemaVersion: 2`).
+- **Evidence model (`client/src/diagnosis.js`, pure functions)**: supporting evidence comes only
+  from actually selected tagged wrong options; unselected wrong options, omitted multi-select
+  correct options and correct options emit nothing. Only an independent (not retry, no
+  explanation seen before, different from every supporting question), correct answer on a question
+  that explicitly declares the target in `verificationTargets` becomes counterevidence; generic
+  correct answers never do; independent target failures are inconclusive verification. Repeated
+  correct answers on the same target question never inflate counterevidence: the earliest
+  independent correct is counterevidence. Likewise, only the earliest independent wrong answer on
+  a target question is an independent failed verification; later wrong answers on that question
+  are `repeated-verification` inconclusive records. Neither repetition inflates independent counts
+  or changes state.
+- **Aggregation and states**: per-misconception supporting/counterevidence/inconclusive counts,
+  distinct questions/families/decks, high-confidence errors, question refs, explicit variant types,
+  snapshot metadata (only current-deck fallback when a legacy snapshot is missing) and recent
+  independent-verification summaries; states `suspected` / `repeated` / `needs_verification` /
+  `improving` / `needs_reassessment` with configurable defaults. Same-question repetition never
+  masquerades as independent verification; non-independent attempts never downgrade `improving`.
+  These are local heuristic hints, not scientific diagnosis or mastery.
+- **Deck metadata**: Host validates question-level `variant { type, source? }` (six explicit
+  types, provenance only, may dangle after source deletion) and `verificationTargets` (up to 20
+  stable ids, deduplicated); `variantFamilyId` still groups questions but no longer implies
+  `transfer`; old decks/events stay valid and new fields do not change the `questionVersion`
+  fingerprint.
+- **Dashboard and requests**: the misconception section shows state, expandable evidence, limits,
+  source questions, related questions and recent independent verification; a per-target button
+  copies a structured localized Markdown variant-generation request containing only stable
+  ids/counts/refs and an untrusted-data warning, never prompts/options/answers/explanations/raw
+  history; clipboard failure shows a readonly preview; no automatic network/model call. Fast-answer
+  flow, theme, i18n, summary and existing analytics stay.
+- **Docs and tests**: new [docs/cognitive-diagnosis.md](docs/cognitive-diagnosis.md);
+  `docs/deck-format.md`, `docs/learning-model.md`, `docs/architecture.md` and `skill.md` updated
+  (eight variant-authoring rules and explicit verification targets); new
+  `test/learning-diagnosis.test.js`, `test/learning-variants.test.js`,
+  `test/learning-v13-history.test.js` plus acceptance/UI tests.
+- **Compatibility/rollback**: v1.3.0 reads mixed v1/v2 history. Downgrading to v1.2.0 preserves v2
+  events raw as unknown events but does not project, prune or deck-purge them; upgrading restores
+  reading; clearing history still deletes the whole store key. Full downgrade limits are in
+  [docs/learning-model.md](docs/learning-model.md).
 
 ### 1.2.0
 

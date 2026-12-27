@@ -492,6 +492,50 @@ const CSS = `
 .dshq-mistake-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--dsw-alias-label-tertiary); }
 .dshq-mistake-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .dshq-mistake-actions .dshq-button { height: 26px; padding: 0 9px; font-size: 11.5px; }
+.dshq-mistake-diagnosis {
+  display: block; min-width: 0;
+  padding: 7px 9px; border-radius: 10px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+}
+.dshq-mistake-diagnosis-summary {
+  cursor: pointer; min-width: 0;
+  font-size: 11.5px; font-weight: 600;
+  color: var(--dsw-alias-label-secondary);
+}
+.dshq-mistake-diagnosis-summary:hover { color: var(--dsw-alias-label-primary); }
+.dshq-mistake-diagnosis-summary:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
+  border-radius: 4px;
+}
+.dshq-mistake-diagnosis-body {
+  display: flex; flex-direction: column; gap: 7px; min-width: 0;
+  margin-top: 6px;
+}
+.dshq-mistake-diagnosis-meta {
+  display: flex; flex-wrap: wrap; gap: 3px 12px; min-width: 0;
+  font-size: 11px; color: var(--dsw-alias-label-secondary);
+}
+.dshq-mistake-diagnosis-meta-label { color: var(--dsw-alias-label-tertiary); }
+.dshq-mistake-diagnosis-unknown { color: var(--dsw-alias-label-tertiary); }
+.dshq-mistake-diagnosis-limits {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 6px 8px; border-radius: 8px;
+  border: 1px dashed var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dshq-mistake-diagnosis-limits-title {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .03em;
+  color: var(--dsw-alias-label-secondary);
+}
+.dshq-mistake-diagnosis-limits-body {
+  margin: 0; font-size: 11px; line-height: 1.55;
+  color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere;
+}
+.dshq-mistake-diagnosis-list {
+  display: flex; flex-direction: column; gap: 7px; min-width: 0;
+}
+.dshq-mistake-diagnosis .dshq-learning-misconception { padding: 8px 9px; }
 .dshq-mistake-stats { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 12px; }
 .dshq-stat {
   flex: 1 1 60px; min-width: 60px; border-radius: 9px;
@@ -778,6 +822,139 @@ const CSS = `
   outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
 }
 .dshq-learning-periods { align-items: center; }
+
+/* Misconception diagnosis evidence, kept inside the existing learning cards. */
+.dshq-learning-diagnosis { align-items: stretch; }
+.dshq-learning-diagnosis-body { flex: 1 1 100%; gap: 6px; }
+.dshq-learning-diagnosis-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 6px 10px; flex-wrap: wrap; min-width: 0;
+}
+.dshq-learning-diagnosis-state {
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  padding: 1px 7px; border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-fill-l1);
+  font-size: 10.5px; line-height: 1.6; letter-spacing: .02em;
+  color: var(--dsw-alias-label-secondary);
+}
+.dshq-learning-diagnosis-state.is-improving {
+  color: var(--dsw-alias-state-success-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-success-primary) 35%, transparent);
+}
+.dshq-learning-diagnosis-state.is-repeated,
+.dshq-learning-diagnosis-state.is-needs_reassessment {
+  color: var(--dsw-alias-state-error-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-state-error-primary) 35%, transparent);
+}
+.dshq-learning-diagnosis-state.is-suspected,
+.dshq-learning-diagnosis-state.is-needs_verification {
+  color: var(--dsw-alias-brand-primary);
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 35%, transparent);
+}
+.dshq-learning-diagnosis-state.is-unknown { color: var(--dsw-alias-label-tertiary); }
+.dshq-learning-diagnosis-meta { gap: 3px 12px; }
+.dshq-learning-diagnosis-variants {
+  display: flex; flex-wrap: wrap; align-items: baseline;
+  font-size: 11px; color: var(--dsw-alias-label-secondary); min-width: 0;
+}
+.dshq-learning-diagnosis-variant-label { color: var(--dsw-alias-label-tertiary); }
+.dshq-learning-diagnosis-unknown { color: var(--dsw-alias-label-tertiary); }
+.dshq-learning-diagnosis-limits {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  padding: 6px 8px; border-radius: 8px;
+  border: 1px dashed var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-base);
+}
+.dshq-learning-diagnosis-limits-title,
+.dshq-learning-diagnosis-mini-title {
+  font-size: 10.5px; font-weight: 600; letter-spacing: .03em;
+  color: var(--dsw-alias-label-secondary);
+}
+.dshq-learning-diagnosis-limits-body,
+.dshq-learning-diagnosis-note {
+  margin: 0; font-size: 11px; line-height: 1.55;
+  color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere;
+}
+.dshq-learning-diagnosis-details { min-width: 0; }
+.dshq-learning-diagnosis-summary {
+  cursor: pointer; font-size: 11.5px; font-weight: 600;
+  color: var(--dsw-alias-label-secondary); padding: 2px 0;
+}
+.dshq-learning-diagnosis-summary:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
+  border-radius: 4px;
+}
+.dshq-learning-diagnosis-evidence-list {
+  list-style: none; margin: 6px 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.dshq-learning-diagnosis-evidence {
+  display: flex; flex-direction: column; gap: 3px; min-width: 0;
+  padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-base);
+}
+.dshq-learning-diagnosis-evidence-head {
+  display: flex; flex-wrap: wrap; align-items: center;
+  gap: 3px 8px; min-width: 0;
+}
+.dshq-learning-diagnosis-type {
+  flex: 0 0 auto; display: inline-flex; align-items: center;
+  padding: 0 5px; border-radius: 5px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-fill-l1);
+  font-size: 10px; line-height: 1.6; color: var(--dsw-alias-label-secondary);
+}
+.dshq-learning-diagnosis-type.is-supporting { color: var(--dsw-alias-brand-primary); }
+.dshq-learning-diagnosis-type.is-counterevidence { color: var(--dsw-alias-state-success-primary); }
+.dshq-learning-diagnosis-type.is-inconclusive,
+.dshq-learning-diagnosis-type.is-unknown { color: var(--dsw-alias-label-tertiary); }
+.dshq-learning-diagnosis-time,
+.dshq-learning-diagnosis-event {
+  font-size: 10.5px; color: var(--dsw-alias-label-tertiary);
+  font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.dshq-learning-diagnosis-question {
+  font-size: 11.5px; color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere;
+}
+.dshq-learning-diagnosis-unavailable { margin-left: 6px; color: var(--dsw-alias-state-error-primary); }
+.dshq-learning-diagnosis-evidence-meta {
+  display: flex; flex-wrap: wrap; gap: 2px 12px;
+  font-size: 10.5px; color: var(--dsw-alias-label-tertiary); overflow-wrap: anywhere;
+}
+.dshq-learning-diagnosis-sources,
+.dshq-learning-diagnosis-related,
+.dshq-learning-diagnosis-verification,
+.dshq-learning-diagnosis-verification-results {
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.dshq-learning-diagnosis-verification-results { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.dshq-learning-diagnosis-sources-list,
+.dshq-learning-diagnosis-related-list {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.dshq-learning-diagnosis-source,
+.dshq-learning-diagnosis-related-row {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 4px 8px; flex-wrap: wrap; min-width: 0;
+  font-size: 11px; color: var(--dsw-alias-label-secondary);
+}
+.dshq-learning-diagnosis-related-info {
+  display: flex; flex-direction: column; gap: 2px; min-width: 0;
+}
+.dshq-learning-diagnosis-related-meta {
+  display: flex; flex-wrap: wrap; gap: 2px 10px;
+  font-size: 10.5px; color: var(--dsw-alias-label-tertiary);
+}
+.dshq-learning-diagnosis-related-row .dshq-button,
+.dshq-learning-diagnosis-verification .dshq-button {
+  height: 26px; padding: 0 9px; font-size: 11.5px;
+}
+.dshq-learning-diagnosis-more {
+  margin: 0; font-size: 10.5px; color: var(--dsw-alias-label-tertiary);
+}
 
 @media (max-width: 720px) {
   .dshq-learning { padding: 12px 16px 18px; }

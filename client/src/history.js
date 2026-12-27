@@ -6,10 +6,14 @@
  *
  * The current store is schema 2 (`{schemaVersion: 2, events: [...]}`) and holds
  * generic LearningEvent envelopes. Quiz attempts are encoded as the exact
- * `(source: 'quiz', type: 'quiz.attempt', schemaVersion: 1)` event. A legacy
- * schema-1 `{schemaVersion: 1, attempts: [...]}` value is read as quiz events
- * in memory and is only converted on the first write, after its exact raw
- * string has been copied to the backup key. Reads never write.
+ * `(source: 'quiz', type: 'quiz.attempt')` event. Version 1 is the existing
+ * attempt shape; version 2 adds submission-time snapshots (`misconceptionSnapshots`,
+ * optional `variant` / `verificationTargets`) without changing the v1 meaning.
+ * Both versions are projected into the same flat attempt shape (`schemaVersion: 1`)
+ * with `eventSchemaVersion: 2` marking a version-2 projection. A legacy schema-1
+ * `{schemaVersion: 1, attempts: [...]}` value is read as quiz events in memory
+ * and is only converted on the first write, after its exact raw string has been
+ * copied to the backup key. Reads never write.
  *
  * Everything here is plain top-level script code (the build concatenates it
  * into one classic bundle): no imports/exports, no TextEncoder/BigInt/crypto
@@ -17,10 +21,12 @@
  * localStorage can never throw into the UI.
  *
  * Provides: HISTORY_SCHEMA_VERSION, HISTORY_STORE_SCHEMA_VERSION,
- * QUIZ_EVENT_SOURCE, QUIZ_EVENT_TYPE, CONFIDENCE_LEVELS, LEARNING_MODES,
+ * QUIZ_EVENT_SOURCE, QUIZ_EVENT_TYPE, QUIZ_EVENT_SCHEMA_VERSION,
+ * QUIZ_VARIANT_TYPES, CONFIDENCE_LEVELS, LEARNING_MODES,
  * canonicalQuestionForVersion, questionVersion, createAttemptId,
- * misconceptionEvidence, buildLearningAttempt, normalizeAttempt,
- * toQuizAttemptEvent, quizAttemptFromEvent, attemptsFromEvents, emptyHistory,
+ * misconceptionEvidence, misconceptionSnapshots, buildLearningAttempt,
+ * normalizeAttempt, toQuizAttemptEvent, quizAttemptFromEvent, attemptsFromEvents,
+ * emptyHistory,
  * parseHistory, serializeHistory, getHistoryStorage, readHistory, appendAttempt,
  * clearLearningHistory, purgeDeckHistory, subscribeHistory,
  * countQuestionAttempts, utf8ByteLength.
@@ -34,19 +40,28 @@ const HISTORY_SCHEMA_VERSION = 1
 const HISTORY_STORE_SCHEMA_VERSION = LEARNING_STORE_SCHEMA_VERSION
 const QUIZ_EVENT_SOURCE = 'quiz'
 const QUIZ_EVENT_TYPE = 'quiz.attempt'
+const QUIZ_EVENT_SCHEMA_VERSION = 2
+const QUIZ_VARIANT_TYPES = Object.freeze(['original', 'parameter', 'structural', 'counterexample', 'inverse', 'transfer'])
+const QUIZ_DIAGNOSIS_CATEGORIES = Object.freeze(['definition', 'condition', 'concept', 'strategy', 'calculation', 'counterexample', 'transfer'])
 const CONFIDENCE_LEVELS = Object.freeze([1, 2, 3, 4])
 const LEARNING_MODES = Object.freeze(['practice', 'retry', 'review', 'transfer'])
 const HISTORY_QUESTION_VERSION_PATTERN = /^qfv1:[0-9a-f]{16}$/
+const HISTORY_STABLE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,79}$/
+const HISTORY_DECK_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
+const HISTORY_CONTROL_CHARS = /[\u0000-\u001f\u007f]/
 const HISTORY_ID_MAX = 128
 
 /* Exact quiz-event shape.  Both the envelope and the payload are closed: an
- * extra/missing key quarantines the raw event instead of guessing. */
+ * extra/missing key quarantines the raw event instead of guessing.  Version 1
+ * keeps its frozen payload contract; version 2 adds snapshots. */
 const HISTORY_QUIZ_EVENT_KEYS = ['id', 'schemaVersion', 'source', 'type', 'timestamp', 'subject', 'knowledgeIds', 'payload']
 const HISTORY_QUIZ_PAYLOAD_REQUIRED_KEYS = [
   'deckId', 'questionId', 'questionVersion', 'topic', 'selected', 'correctAnswers',
   'isCorrect', 'confidence', 'mode', 'attemptNumber', 'explanationViewedBefore', 'misconceptionIds',
 ]
 const HISTORY_QUIZ_PAYLOAD_OPTIONAL_KEYS = ['startedAt', 'activeDurationMs', 'variantFamilyId']
+const HISTORY_QUIZ_V2_REQUIRED_KEYS = [...HISTORY_QUIZ_PAYLOAD_REQUIRED_KEYS, 'misconceptionSnapshots']
+const HISTORY_QUIZ_V2_OPTIONAL_KEYS = [...HISTORY_QUIZ_PAYLOAD_OPTIONAL_KEYS, 'variant', 'verificationTargets']
 
 /* ---------------------------------------------------------------- helpers */
 
@@ -349,6 +364,144 @@ function misconceptionEvidence(question, selected) {
   return { falsePositiveIndexes, falseNegativeIndexes, misconceptionIds }
 }
 
+/**
+ * Version-2 evidence snapshot: one entry per misconception id attributed to
+ * selected WRONG options, with the selected option indexes and diagnosis
+ * metadata frozen at submission time.  Ids and metadata are taken only from
+ * `option.diagnosis`; notes/prompts are never parsed.  The result is in
+ * first-seen option order, which matches `misconceptionIds` for v2.
+ */
+function misconceptionSnapshots(question, selected) {
+  const picks = historyIndexList(selected)
+  const correct = historyIndexList(correctIndexes(question))
+  const correctSet = new Set(correct)
+  const falsePositiveIndexes = picks.filter((index) => !correctSet.has(index))
+  const options = question !== null && typeof question === 'object' && Array.isArray(question.options)
+    ? question.options
+    : []
+  const entries = new Map()
+  for (const index of falsePositiveIndexes) {
+    const option = historyObject(options[index])
+    const diagnosis = option !== null ? historyObject(option.diagnosis) : null
+    if (diagnosis === null) continue
+    const id = historyTrimmed(diagnosis.id)
+    if (!HISTORY_STABLE_ID_PATTERN.test(id)) continue
+    let entry = entries.get(id)
+    if (!entry) {
+      entry = { id, optionIndexes: [] }
+      entries.set(id, entry)
+    }
+    if (!entry.optionIndexes.includes(index)) entry.optionIndexes.push(index)
+    if (!historyOwn(entry, 'knowledgeId')) {
+      const knowledgeId = historyTrimmed(diagnosis.knowledgeId)
+      if (knowledgeId !== '' && HISTORY_STABLE_ID_PATTERN.test(knowledgeId)) entry.knowledgeId = knowledgeId
+    }
+    if (!historyOwn(entry, 'label')) {
+      const label = historyTrimmed(diagnosis.label)
+      if (label !== '' && label.length <= 200 && !HISTORY_CONTROL_CHARS.test(label)) entry.label = label
+    }
+    if (!historyOwn(entry, 'category')) {
+      const category = historyTrimmed(diagnosis.category)
+      if (QUIZ_DIAGNOSIS_CATEGORIES.includes(category)) entry.category = category
+    }
+  }
+  return Array.from(entries.values()).map((entry) => ({
+    ...entry,
+    optionIndexes: entry.optionIndexes.slice().sort((left, right) => left - right),
+  }))
+}
+
+/**
+ * Strict-ish canonical normalizer for v2 misconception snapshots.  Returns null
+ * when the array cannot describe the attributed ids/selected wrong options.
+ * Callers validate stored events by comparing the rebuilt canonical event with
+ * the raw one, so unsorted/extra/missing raw fields are quarantined there.
+ */
+function historyNormalizeMisconceptionSnapshots(rawSnapshots, ids, selected, correctAnswers) {
+  if (!Array.isArray(rawSnapshots)) return null
+  if (!Array.isArray(ids) || rawSnapshots.length !== ids.length) return null
+  const correctSet = new Set(correctAnswers)
+  const wrongSet = new Set(selected.filter((index) => !correctSet.has(index)))
+  const out = []
+  const seenIds = new Set()
+  for (let position = 0; position < rawSnapshots.length; position += 1) {
+    const raw = historyObject(rawSnapshots[position])
+    if (raw === null) return null
+    const id = historyTrimmed(raw.id)
+    if (!HISTORY_STABLE_ID_PATTERN.test(id)) return null
+    if (id !== ids[position] || seenIds.has(id)) return null
+    seenIds.add(id)
+    const optionIndexes = historyStrictIndexList(raw.optionIndexes)
+    if (optionIndexes === null || optionIndexes.length === 0) return null
+    for (const index of optionIndexes) {
+      if (!wrongSet.has(index)) return null
+    }
+    const snapshot = { id, optionIndexes }
+    if (historyOwn(raw, 'knowledgeId')) {
+      const knowledgeId = historyTrimmed(raw.knowledgeId)
+      if (knowledgeId === '' || !HISTORY_STABLE_ID_PATTERN.test(knowledgeId)) return null
+      snapshot.knowledgeId = knowledgeId
+    }
+    if (historyOwn(raw, 'label')) {
+      const label = historyTrimmed(raw.label)
+      if (label === '' || label.length > 200 || HISTORY_CONTROL_CHARS.test(label)) return null
+      snapshot.label = label
+    }
+    if (historyOwn(raw, 'category')) {
+      const category = historyTrimmed(raw.category)
+      if (!QUIZ_DIAGNOSIS_CATEGORIES.includes(category)) return null
+      snapshot.category = category
+    }
+    out.push(snapshot)
+  }
+  return out
+}
+
+/** Canonical v2 variant metadata, or undefined when absent; null when invalid. */
+function historyNormalizeVariant(raw) {
+  if (raw === undefined) return undefined
+  const source = historyObject(raw)
+  if (source === null) return null
+  if (typeof source.type !== 'string') return null
+  const type = source.type.trim()
+  if (!QUIZ_VARIANT_TYPES.includes(type)) return null
+  const out = { type }
+  if (historyOwn(source, 'source')) {
+    const ref = historyObject(source.source)
+    if (ref === null) return null
+    if (typeof ref.deckId !== 'string' || typeof ref.questionId !== 'string') return null
+    const deckId = ref.deckId.trim()
+    const questionId = ref.questionId.trim()
+    if (!HISTORY_DECK_ID_PATTERN.test(deckId)) return null
+    if (questionId === '' || questionId.length > 64 || HISTORY_CONTROL_CHARS.test(questionId)) return null
+    out.source = { deckId, questionId }
+    if (historyOwn(ref, 'questionVersion')) {
+      const version = typeof ref.questionVersion === 'string' ? ref.questionVersion.trim() : ''
+      if (!HISTORY_QUESTION_VERSION_PATTERN.test(version)) return null
+      out.source.questionVersion = version
+    }
+  }
+  return out
+}
+
+/** Canonical v2 verification targets; undefined means omit, null means invalid. */
+function historyNormalizeVerificationTargets(raw) {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw) || raw.length > 20) return null
+  const out = []
+  const seen = new Set()
+  for (const entry of raw) {
+    if (typeof entry !== 'string') return null
+    const id = entry.trim()
+    if (!HISTORY_STABLE_ID_PATTERN.test(id)) return null
+    if (!seen.has(id)) {
+      seen.add(id)
+      out.push(id)
+    }
+  }
+  return out.length > 0 ? out : undefined
+}
+
 /* ------------------------------------------------------------ attempt shape */
 
 /**
@@ -396,7 +549,15 @@ function buildLearningAttempt(input = {}) {
     : 1
   const isCorrect = selected.length === correctAnswers.length
     && selected.every((index, position) => index === correctAnswers[position])
-  const misconceptionIds = misconceptionEvidence(question, selected).misconceptionIds
+  const eventSchemaVersion = source.eventSchemaVersion === QUIZ_EVENT_SCHEMA_VERSION
+    ? QUIZ_EVENT_SCHEMA_VERSION
+    : 1
+  const snapshots = eventSchemaVersion === QUIZ_EVENT_SCHEMA_VERSION
+    ? misconceptionSnapshots(question, selected)
+    : null
+  const misconceptionIds = snapshots !== null
+    ? snapshots.map((entry) => entry.id)
+    : misconceptionEvidence(question, selected).misconceptionIds
 
   let variantFamilyId = historyTrimmed(source.variantFamilyId)
   if (variantFamilyId === '') variantFamilyId = historyTrimmed(question.variantFamilyId)
@@ -423,6 +584,14 @@ function buildLearningAttempt(input = {}) {
   attempt.explanationViewedBefore = source.explanationViewedBefore === true
   attempt.misconceptionIds = misconceptionIds
   if (variantFamilyId !== '') attempt.variantFamilyId = variantFamilyId
+  if (snapshots !== null) {
+    attempt.eventSchemaVersion = QUIZ_EVENT_SCHEMA_VERSION
+    attempt.misconceptionSnapshots = snapshots
+    const variant = historyNormalizeVariant(question.variant)
+    if (variant !== undefined && variant !== null) attempt.variant = variant
+    const targets = historyNormalizeVerificationTargets(question.verificationTargets)
+    if (targets !== undefined && targets !== null) attempt.verificationTargets = targets
+  }
   return attempt
 }
 
@@ -435,6 +604,11 @@ function normalizeAttempt(raw) {
   const source = historyObject(raw)
   if (source === null) return null
   if (!historyOwn(source, 'schemaVersion') || source.schemaVersion !== HISTORY_SCHEMA_VERSION) return null
+  let eventSchemaVersion = 1
+  if (historyOwn(source, 'eventSchemaVersion')) {
+    if (source.eventSchemaVersion !== 1 && source.eventSchemaVersion !== QUIZ_EVENT_SCHEMA_VERSION) return null
+    eventSchemaVersion = source.eventSchemaVersion
+  }
   const id = historyIdValue(source.id)
   const deckId = historyIdValue(source.deckId)
   const questionId = historyIdValue(source.questionId)
@@ -472,6 +646,31 @@ function normalizeAttempt(raw) {
   }
 
   const variantFamilyId = historyTrimmed(source.variantFamilyId)
+  let misconceptionIds
+  let misconceptionSnapshotList = null
+  let variant
+  let verificationTargets
+  if (eventSchemaVersion === QUIZ_EVENT_SCHEMA_VERSION) {
+    if (!Array.isArray(source.misconceptionIds) || !Array.isArray(source.misconceptionSnapshots)) return null
+    const ids = historyStringList(source.misconceptionIds)
+    if (ids.length !== source.misconceptionIds.length) return null
+    misconceptionSnapshotList = historyNormalizeMisconceptionSnapshots(
+      source.misconceptionSnapshots, ids, selected, correctAnswers,
+    )
+    if (misconceptionSnapshotList === null) return null
+    misconceptionIds = misconceptionSnapshotList.map((entry) => entry.id)
+    if (historyOwn(source, 'variant')) {
+      variant = historyNormalizeVariant(source.variant)
+      if (variant === null) return null
+    }
+    if (historyOwn(source, 'verificationTargets')) {
+      verificationTargets = historyNormalizeVerificationTargets(source.verificationTargets)
+      if (verificationTargets === null) return null
+    }
+  } else {
+    misconceptionIds = historyStringList(source.misconceptionIds)
+  }
+
   const attempt = {
     schemaVersion: HISTORY_SCHEMA_VERSION,
     id,
@@ -492,50 +691,63 @@ function normalizeAttempt(raw) {
   attempt.attemptNumber = attemptNumber
   attempt.mode = mode
   attempt.explanationViewedBefore = source.explanationViewedBefore === true
-  attempt.misconceptionIds = historyStringList(source.misconceptionIds)
+  attempt.misconceptionIds = misconceptionIds
   if (variantFamilyId !== '') attempt.variantFamilyId = variantFamilyId
+  if (eventSchemaVersion === QUIZ_EVENT_SCHEMA_VERSION) {
+    attempt.eventSchemaVersion = QUIZ_EVENT_SCHEMA_VERSION
+    attempt.misconceptionSnapshots = misconceptionSnapshotList
+    if (variant !== undefined && variant !== null) attempt.variant = variant
+    if (verificationTargets !== undefined && verificationTargets !== null) {
+      attempt.verificationTargets = verificationTargets
+    }
+  }
   return attempt
 }
 
 /* ------------------------------------------------------ quiz event adapter */
 
 /**
- * A known quiz v1 candidate is keyed by the trimmed `(source, type, version)`
- * triple.  The value-level match against the raw event (no padding, exact key
- * sets, valid payload) happens in `quizAttemptFromEvent`; a candidate that
- * fails it is quarantined, never projected.
+ * Known quiz versions are keyed by the trimmed `(source, type, version)`
+ * triple.  Version 1 uses the Learning Core v1 envelope shape; version 2 is a
+ * source-specific schema that Learning Core's generic validator still treats as
+ * an opaque future envelope, so the quiz adapter owns its full validation.
+ * Any other version stays unknown/future.  A known candidate that fails value
+ * validation is quarantined, never projected.
  */
-function historyIsQuizV1Candidate(validation) {
-  return validation !== null
-    && validation.kind === 'v1'
-    && validation.schemaVersion === LEARNING_EVENT_SCHEMA_VERSION
-    && validation.source === QUIZ_EVENT_SOURCE
-    && validation.type === QUIZ_EVENT_TYPE
+function historyQuizCandidateVersion(validation) {
+  if (validation === null) return 0
+  if (validation.source !== QUIZ_EVENT_SOURCE || validation.type !== QUIZ_EVENT_TYPE) return 0
+  if (validation.schemaVersion === LEARNING_EVENT_SCHEMA_VERSION && validation.kind === 'v1') return 1
+  if (validation.schemaVersion === QUIZ_EVENT_SCHEMA_VERSION && validation.kind === 'future') return 2
+  return 0
 }
 
-function historyQuizPayloadHasShape(payload) {
+function historyQuizPayloadHasShape(payload, version = 1) {
   const object = historyObject(payload)
   if (object === null) return false
-  for (const key of HISTORY_QUIZ_PAYLOAD_REQUIRED_KEYS) {
+  const required = version === 2 ? HISTORY_QUIZ_V2_REQUIRED_KEYS : HISTORY_QUIZ_PAYLOAD_REQUIRED_KEYS
+  const optional = version === 2 ? HISTORY_QUIZ_V2_OPTIONAL_KEYS : HISTORY_QUIZ_PAYLOAD_OPTIONAL_KEYS
+  for (const key of required) {
     if (!historyOwn(object, key)) return false
   }
   for (const key of Object.keys(object)) {
-    if (!HISTORY_QUIZ_PAYLOAD_REQUIRED_KEYS.includes(key)
-      && !HISTORY_QUIZ_PAYLOAD_OPTIONAL_KEYS.includes(key)) {
-      return false
-    }
+    if (!required.includes(key) && !optional.includes(key)) return false
   }
   return true
 }
 
 /**
  * Encode one normalized flat attempt as a canonical `quiz.attempt` envelope.
- * Returns null for an invalid attempt.  Payload values are copied, never
- * aliased; optional fields appear only when the normalized attempt has them.
+ * Version 1 attempts emit the frozen v1 event; attempts carrying the v2
+ * `eventSchemaVersion` marker emit the v2 event with snapshot fields.  Returns
+ * null for an invalid attempt.  Payload values are copied, never aliased.
  */
 function toQuizAttemptEvent(attempt) {
   const normalized = normalizeAttempt(attempt)
   if (normalized === null) return null
+  const version = normalized.eventSchemaVersion === QUIZ_EVENT_SCHEMA_VERSION
+    ? QUIZ_EVENT_SCHEMA_VERSION
+    : LEARNING_EVENT_SCHEMA_VERSION
   const payload = {
     deckId: normalized.deckId,
     questionId: normalized.questionId,
@@ -553,9 +765,16 @@ function toQuizAttemptEvent(attempt) {
   if (historyOwn(normalized, 'startedAt')) payload.startedAt = normalized.startedAt
   if (historyOwn(normalized, 'activeDurationMs')) payload.activeDurationMs = normalized.activeDurationMs
   if (historyOwn(normalized, 'variantFamilyId')) payload.variantFamilyId = normalized.variantFamilyId
+  if (version === 2) {
+    payload.misconceptionSnapshots = historyCloneValue(normalized.misconceptionSnapshots)
+    if (historyOwn(normalized, 'variant')) payload.variant = historyCloneValue(normalized.variant)
+    if (historyOwn(normalized, 'verificationTargets')) {
+      payload.verificationTargets = normalized.verificationTargets.slice()
+    }
+  }
   return {
     id: normalized.id,
-    schemaVersion: LEARNING_EVENT_SCHEMA_VERSION,
+    schemaVersion: version,
     source: QUIZ_EVENT_SOURCE,
     type: QUIZ_EVENT_TYPE,
     timestamp: normalized.submittedAt,
@@ -566,24 +785,26 @@ function toQuizAttemptEvent(attempt) {
 }
 
 /**
- * Strict decoder for a known quiz v1 event.  The raw envelope must have exactly
- * the eight quiz fields with exact `source`/`type`/`version`, the payload must
- * have exactly the quiz field set, and the raw event must be value-identical to
- * the canonical event rebuilt from the normalized attempt (so grading
- * consistency, ids, versions, modes, index lists and every other field keep
- * their existing strictness).  Unknown/future events return null.
+ * Strict decoder for a known quiz event (v1 or v2).  The raw envelope must have
+ * exactly the eight quiz fields with exact `source`/`type`/`version`, the
+ * payload must have exactly that version's field set, and the raw event must
+ * be value-identical to the canonical event rebuilt from the normalized
+ * attempt.  Version 1 rules stay frozen; version 2 validates its snapshots.
+ * Unknown/future events return null.
  */
 function quizAttemptFromEvent(event) {
   const validation = validateLearningEnvelope(event)
-  if (validation === null || !historyIsQuizV1Candidate(validation)) return null
+  if (validation === null) return null
+  const version = historyQuizCandidateVersion(validation)
+  if (version === 0) return null
   const raw = validation.event
   if (raw.source !== QUIZ_EVENT_SOURCE || raw.type !== QUIZ_EVENT_TYPE
-    || raw.schemaVersion !== LEARNING_EVENT_SCHEMA_VERSION) {
+    || raw.schemaVersion !== version) {
     return null
   }
   if (!historyExactKeys(raw, HISTORY_QUIZ_EVENT_KEYS)) return null
   const payload = historyObject(raw.payload)
-  if (!historyQuizPayloadHasShape(payload)) return null
+  if (!historyQuizPayloadHasShape(payload, version)) return null
   const candidate = {
     schemaVersion: HISTORY_SCHEMA_VERSION,
     id: raw.id,
@@ -606,12 +827,20 @@ function quizAttemptFromEvent(event) {
   candidate.explanationViewedBefore = payload.explanationViewedBefore
   candidate.misconceptionIds = payload.misconceptionIds
   if (historyOwn(payload, 'variantFamilyId')) candidate.variantFamilyId = payload.variantFamilyId
+  if (version === 2) {
+    candidate.eventSchemaVersion = QUIZ_EVENT_SCHEMA_VERSION
+    candidate.misconceptionSnapshots = payload.misconceptionSnapshots
+    if (historyOwn(payload, 'variant')) candidate.variant = payload.variant
+    if (historyOwn(payload, 'verificationTargets')) candidate.verificationTargets = payload.verificationTargets
+  }
   const attempt = normalizeAttempt(candidate)
   if (attempt === null) return null
+  if (version === 2 && attempt.eventSchemaVersion !== QUIZ_EVENT_SCHEMA_VERSION) return null
   // A stored known event must already be canonical.  Tolerant normalization is
   // for legacy flat migration and appended caller input only; if reading this
   // event would rewrite any value (coerced confidence/topic, deduped indexes,
-  // clamped attemptNumber, trimmed ids, ...), quarantine the raw event instead.
+  // clamped attemptNumber, trimmed ids, extra snapshot fields, ...), quarantine
+  // the raw event instead.
   const canonical = toQuizAttemptEvent(attempt)
   if (canonical === null || !historyJsonEqual(validation.event, canonical)) return null
   return attempt
@@ -643,9 +872,9 @@ function historyLastValidQuizEvent(events) {
 
 /**
  * Classify generic, base-valid envelope events into retained events plus the
- * flat quiz projection.  Valid quiz v1 events are canonicalized; invalid quiz
- * v1 and unknown/future events are retained raw (quarantine/opaque) and never
- * projected.  Counts are returned for diagnostics.
+ * flat quiz projection.  Valid quiz v1/v2 events are canonicalized; invalid
+ * events of a known quiz version and unknown/future events are retained raw
+ * (quarantine/opaque) and never projected.  Counts are returned for diagnostics.
  */
 function historyClassifyEvents(candidates) {
   const events = []
@@ -655,7 +884,7 @@ function historyClassifyEvents(candidates) {
   for (const candidate of candidates) {
     const validation = validateLearningEnvelope(candidate)
     if (validation === null) continue
-    if (historyIsQuizV1Candidate(validation)) {
+    if (historyQuizCandidateVersion(validation) !== 0) {
       const attempt = quizAttemptFromEvent(candidate)
       const canonical = attempt !== null ? toQuizAttemptEvent(attempt) : null
       if (canonical === null) {
@@ -675,7 +904,7 @@ function historyClassifyEvents(candidates) {
 
 /** Canonical form of an already base-valid envelope, or its raw form. */
 function historyCanonicalEnvelope(validation) {
-  if (historyIsQuizV1Candidate(validation)) {
+  if (historyQuizCandidateVersion(validation) !== 0) {
     const attempt = quizAttemptFromEvent(validation.event)
     if (attempt !== null) {
       const canonical = toQuizAttemptEvent(attempt)
@@ -960,14 +1189,14 @@ function historyWriteBackup(storage, raw) {
 }
 
 /**
- * True when an event is a known quiz v1 candidate whose readable payload
- * `deckId` matches exactly.  Unknown/future events never match; quarantined
- * quiz events still do (that is how a deck deletion removes them).
+ * True when an event is a known quiz (v1 or v2) candidate whose readable
+ * payload `deckId` matches exactly.  Unknown/future events never match;
+ * quarantined quiz events still do (that is how a deck deletion removes them).
  */
 function historyQuizEventMatchesDeck(event, wantedDeck) {
   if (wantedDeck === '') return false
   const validation = validateLearningEnvelope(event)
-  if (validation === null || !historyIsQuizV1Candidate(validation)) return false
+  if (validation === null || historyQuizCandidateVersion(validation) === 0) return false
   const payload = historyObject(validation.event.payload)
   if (payload === null) return false
   const eventDeckId = historyTrimmed(payload.deckId)

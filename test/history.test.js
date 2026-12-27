@@ -1103,7 +1103,7 @@ test('emptyHistory and parseHistory classify empty/ok/corrupt/unsupported stores
     invalidQuizEvents: 0, unrecognizedEvents: 0, legacy: false, error: null,
   })
   const quarantined = { ...e1, id: 'quarantined-1', payload: { ...e1.payload, isCorrect: 'yes' } }
-  const future = { id: 'future-1', schemaVersion: 2, source: 'quiz', type: 'quiz.attempt', payload: { anything: true } }
+  const future = { id: 'future-1', schemaVersion: 3, source: 'quiz', type: 'quiz.attempt', payload: { anything: true } }
   const foreign = { ...e2, id: 'foreign-1', source: 'notes', type: 'note.read', payload: { text: 'hi' } }
   const currentMixed = parse(eventStoreText([e1, quarantined, future, foreign, { junk: true }, e2, e2]))
   assert.equal(currentMixed.status, 'ok')

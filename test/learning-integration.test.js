@@ -1345,9 +1345,11 @@ test('recordAnswer creates one attempt per submission and keeps answer/mistake s
   assert.match(record, /createAttemptId\(submittedAt\)/)
   assert.match(record, /questionVersion\(item\)/)
   assert.match(record, /countQuestionAttempts\(/)
-  for (const mode of ["'practice'", "'retry'", "'review'", "'transfer'"]) {
+  for (const mode of ["'practice'", "'retry'", "'review'"]) {
     assert.ok(record.includes(mode), `recordAnswer should derive the ${mode} mode`)
   }
+  assert.equal(record.includes("'transfer'"), false, 'v1.3 must not infer transfer from variantFamilyId')
+  assert.match(record, /eventSchemaVersion: QUIZ_EVENT_SCHEMA_VERSION/, 'new submissions explicitly write quiz event v2')
   // The history outcome is handled first, then answers/mistakes are written:
   // a failed history write can never swallow the user's answer.
   const appendAt = record.indexOf('appendAttempt(')

@@ -80,7 +80,7 @@ function opaque(id, overrides = {}) {
 function futureEvent(id, overrides = {}) {
   return {
     id,
-    schemaVersion: 2,
+    schemaVersion: 3,
     source: 'quiz',
     type: 'quiz.attempt',
     payload: payload({ deckId: 'deck-a' }),
