@@ -203,10 +203,10 @@ const teacherStyles = `
 }
 .dsht-controls .dsht-link { background: transparent; border-color: transparent; color: var(--teacher-muted); }
 .dsht-controls :is(button,input,textarea,summary):focus-visible { outline: 2px solid var(--teacher-accent); outline-offset: 3px; }
-.dsht-bar, .dsht-heading, .dsht-actions, .dsht-brand, .dsht-card-top, .dsht-list li, .dsht-plan-meta {
+.dsht-bar, .dsht-heading, .dsht-actions, .dsht-brand, .dsht-list li, .dsht-plan-meta {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
 }
-.dsht-bar, .dsht-heading, .dsht-card-top, .dsht-list li { justify-content: space-between; }
+.dsht-bar, .dsht-heading, .dsht-list li { justify-content: space-between; }
 .dsht-bar {
   padding: 12px clamp(14px, 3vw, 36px); border-bottom: 1px solid var(--teacher-line);
   flex: 0 0 auto; background: var(--dsw-alias-bg-layer-1);
@@ -215,43 +215,65 @@ const teacherStyles = `
 .dsht-brand svg { color: var(--teacher-accent); width: 27px; height: 27px; }
 .dsht-module, .dsht-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .dsht-scroll { container-type: inline-size; }
-.dsht-content { max-width: 1080px; margin: 0 auto; padding: clamp(20px, 4cqi, 44px); display: grid; gap: 22px; }
+.dsht-content { max-width: 1080px; margin: 0 auto; padding: clamp(20px, 3.5cqi, 36px); display: grid; gap: 20px; }
 .dsht-content > * { min-width: 0; }
-.dsht-content > .dsht-link { justify-self: start; margin: 0 0 -12px -10px; }
+.dsht-content > .dsht-link { justify-self: start; margin: -8px 0 -12px -10px; }
 .dsht-content :is(h1,h2,p,ul) { margin: 0; }
 .dsht-content h1 { font-size: clamp(23px, 3cqi, 31px); font-weight: 650; letter-spacing: -.035em; line-height: 1.25; }
-.dsht-content h2 { font-size: 17px; font-weight: 600; }
-.dsht-content p, .dsht-secondary { font-size: 13px; color: var(--teacher-muted); }
-.dsht-heading > div { flex: 1 1 240px; min-width: 0; }
+.dsht-content h2 { font-size: 18px; font-weight: 600; }
+.dsht-content > h2 { margin: 4px 0 -8px; }
+.dsht-content p, .dsht-secondary { font-size: 13px; font-weight: 400; color: var(--teacher-muted); }
+.dsht-heading > div { flex: 1 1 140px; min-width: 0; }
+.dsht-heading > button { color: var(--teacher-accent); }
 .dsht-heading p { margin-top: 8px; white-space: pre-wrap; }
 .dsht-plan {
-  position: relative; isolation: isolate; overflow: hidden; padding: clamp(20px, 3.5cqi, 38px);
-  padding-inline-end: 35%; border: 1px solid color-mix(in srgb, var(--teacher-accent) 18%, var(--teacher-line));
-  border-radius: 19px; background: linear-gradient(107deg, var(--teacher-tint), transparent 70%),
-    radial-gradient(ellipse at 92% 88%, color-mix(in srgb, var(--teacher-accent) 16%, transparent), transparent 60%),
+  position: relative; isolation: isolate; overflow: hidden;
+  padding-block: clamp(20px, 3cqi, 30px); padding-inline: clamp(20px, 3.5cqi, 36px) 34%;
+  border: 1px solid color-mix(in srgb, var(--teacher-accent) 14%, var(--teacher-line));
+  border-radius: 18px; background: linear-gradient(107deg, var(--teacher-tint), transparent 65%),
+    radial-gradient(ellipse at 84% 75%, color-mix(in srgb, var(--teacher-accent) 14%, transparent), transparent 55%),
     var(--dsw-alias-bg-layer-1);
 }
 .dsht-kicker { color: var(--teacher-accent); font-weight: 600; font-size: 12px; letter-spacing: .055em; }
-.dsht-plan h2 { font-size: clamp(20px, 2.6cqi, 28px); line-height: 1.35; letter-spacing: -.025em; margin: 6px 0; }
-.dsht-plan-meta { margin: 6px 0 19px; font-size: 13px; color: var(--teacher-muted); }
-.dsht-books { position: absolute; width: 28%; height: 84%; inset: 7% 4% auto auto; color: var(--teacher-accent); z-index: -1; }
-.dsht-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 245px), 1fr)); }
+.dsht-plan h2 { font-size: clamp(20px, 2.6cqi, 27px); line-height: 1.35; letter-spacing: -.025em; margin: 6px 0; text-wrap: balance; }
+.dsht-plan-meta { margin: 6px 0 18px; font-size: 13px; color: var(--teacher-muted); }
+.dsht-plan .dsht-actions button { min-height: 40px; }
+.dsht-plan .dsht-primary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover, var(--dsw-alias-button-primary-fill)); }
+.dsht-books { position: absolute; width: 25%; height: 86%; inset: 7% 5% auto auto; color: var(--teacher-accent); z-index: -1; }
+.dsht-grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 246px), 1fr)); }
+.dsht-tools { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dsht-controls .dsht-card {
-  text-align: start; border-radius: 15px; padding: 20px; flex-direction: column; align-items: stretch;
-  gap: 5px; justify-content: flex-start; min-height: 148px;
+  text-align: start; border-radius: 14px; padding: 20px; display: grid; gap: 12px;
+  grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto 1fr;
+  align-items: center; box-shadow: 0 2px 4px color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
 }
-.dsht-card strong { font-size: 17px; margin-top: 8px; font-weight: 600; }
-.dsht-card-top { color: var(--teacher-muted); }
-.dsht-icon { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: var(--teacher-accent); background: var(--teacher-tint); }
-.dsht-card:nth-child(3n+2) .dsht-icon { color: var(--dsw-alias-state-success-primary); background: color-mix(in srgb, currentColor 10%, transparent); }
-.dsht-progress { display: grid; gap: 7px; min-width: 140px; margin-top: auto; font-size: 12px; color: var(--teacher-muted); font-variant-numeric: tabular-nums; }
-.dsht-card .dsht-progress { padding-top: 14px; min-width: 0; }
+.dsht-card strong { grid-area: 1 / 2; font-size: 17px; font-weight: 600; }
+.dsht-card-top { display: contents; }
+.dsht-card-top > svg { grid-area: 1 / 3; color: var(--dsw-alias-label-tertiary); }
+.dsht-card .dsht-secondary { grid-column: 1 / -1; align-self: start; line-height: 1.65; text-wrap: balance; }
+.dsht-icon {
+  display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px;
+  color: var(--teacher-accent); background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.dsht-icon[data-module="notes"] { color: var(--dsw-alias-state-success-primary, var(--teacher-accent)); }
+.dsht-icon[data-module="lab"] { color: color-mix(in srgb, var(--teacher-accent) 60%, var(--dsw-alias-state-error-primary)); }
+.dsht-icon[data-module="tutorial"] { color: var(--dsw-alias-label-primary-inverted); background: var(--dsw-alias-button-primary-fill); }
+.dsht-progress { display: grid; gap: 7px; min-width: 0; font-size: 12px; color: var(--teacher-muted); font-variant-numeric: tabular-nums; }
+.dsht-heading .dsht-progress { width: 20%; min-width: 150px; }
+.dsht-card .dsht-progress { grid-column: 1 / -1; }
 .dsht-progress progress { width: 100%; height: 6px; border-radius: 6px; border: 0; appearance: none; overflow: hidden; background: var(--dsw-alias-fill-l1); }
 .dsht-progress progress::-webkit-progress-bar { background: var(--dsw-alias-fill-l1); }
 .dsht-progress progress::-webkit-progress-value { background: var(--teacher-accent); border-radius: 6px; }
 .dsht-progress progress::-moz-progress-bar { background: var(--teacher-accent); }
 .dsht-list, .dsht-empty, .dsht-form, .dsht-alert { border: 1px solid var(--teacher-line); border-radius: 14px; padding: 16px 20px; }
+.dsht-list { background: var(--dsw-alias-bg-layer-1); }
+.dsht-list + .dsht-list { margin-top: -10px; }
 .dsht-list summary, .dsht-alert summary { cursor: pointer; font-weight: 600; }
+.dsht-list summary { display: flex; align-items: center; gap: 10px; margin: -16px -20px; padding: 16px 20px; border-radius: inherit; }
+.dsht-list summary::-webkit-details-marker { display: none; }
+.dsht-list summary:hover { color: var(--teacher-accent); }
+.dsht-list[open] summary { margin-bottom: -11px; }
+.dsht-list[open] summary svg { transform: rotate(90deg); }
 .dsht-list ul { padding: 0; list-style: none; }
 .dsht-list li { border-top: 1px solid var(--teacher-line); margin-top: 11px; padding-top: 11px; font-size: 13px; }
 .dsht-list li span + span { color: var(--teacher-muted); }
@@ -263,16 +285,29 @@ const teacherStyles = `
 .dsht-form textarea { min-height: 68px; resize: vertical; }
 .dsht-alert, .dsht-content [role="alert"] { color: var(--dsw-alias-state-error-primary); }
 .dsht-alert button { margin-inline-start: 10px; }
+@container (max-width: 850px) {
+  .dsht-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @container (max-width: 570px) {
   .dsht-content { padding: 18px 15px; gap: 16px; }
+  .dsht-heading .dsht-progress { width: 100%; min-width: 0; }
   .dsht-books { display: none; }
   .dsht-plan { padding-inline-end: 18px; }
+  .dsht-grid { gap: 10px; }
+  .dsht-controls .dsht-card { padding: 16px; gap: 8px; }
+  .dsht-tools .dsht-card { padding: 12px; gap: 7px; }
+  .dsht-tools .dsht-icon { width: 30px; height: 30px; border-radius: 9px; }
+  .dsht-tools strong { font-size: 15px; }
   .dsht-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 349px) {
+  .dsht-tools { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 620px) {
   .dsht-bar { padding: 10px 14px; }
   .dsht-actions { gap: 6px; }
   .dsht-bar button { font-size: 12px; padding: 6px 9px; }
+  header.dsht-bar button { gap: 5px; padding-inline: 7px; }
 }
 `
 
@@ -345,6 +380,10 @@ const tutorialZh = {
   'teacher.tutorial': '交互教程',
   'teacher.tutorialHint': '从一个问题开始，逐步推理，再独立验证。',
   'tutorial.language': 'zh',
+  'tutorial.yourResponse': '查看我的回答',
+  'tutorial.placeholderAnswer': '先写下思路，再给出你的判断…',
+  'tutorial.share': '与 DSH 对话',
+  'tutorial.local': '仅在本机处理',
   'tutorial.goal': '这次想弄懂什么？',
   'tutorial.placeholder': '例如，理解 Mutex 如何保证原子性',
   'tutorial.topic': '知识点 ID（选填）',
@@ -433,6 +472,10 @@ const tutorialEn = {
   'teacher.tutorial': 'Tutorial',
   'teacher.tutorialHint': 'Explore one question, reason through it and test your understanding.',
   'tutorial.language': 'en',
+  'tutorial.yourResponse': 'View my response',
+  'tutorial.placeholderAnswer': 'Explain your reasoning, then give your answer…',
+  'tutorial.share': 'Continue in DSH',
+  'tutorial.local': 'Processed locally',
   'tutorial.goal': 'What would you like to understand?',
   'tutorial.placeholder': 'For example, how does a mutex ensure atomicity?',
   'tutorial.topic': 'Knowledge ID (optional)',
@@ -525,7 +568,7 @@ const tutorialStyles = `
 .dsht-tutorial .tut-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(245px, 1fr); gap: 18px; align-items: start; }
 .dsht-tutorial :is(.tut-card,.tut-stack,label) { display: grid; gap: 12px; min-width: 0; }
 .dsht-tutorial .tut-card { border: 1px solid var(--teacher-line); border-radius: 16px; padding: clamp(14px, 2vw, 24px); background: var(--dsw-alias-bg-layer-1); }
-.dsht-tutorial .tut-prompt { background: var(--teacher-tint); padding: 16px; border-radius: 12px; font-size: 16px; line-height: 1.75; }
+.dsht-tutorial .tut-response { white-space: pre-wrap; background: var(--teacher-tint); padding: 14px; border-radius: 12px; }
 .dsht-tutorial .tut-tag { color: var(--teacher-accent); font-weight: 600; }
 .dsht-tutorial small { font-size: 13px; color: var(--teacher-muted); }
 .dsht-tutorial label { gap: 6px; }
@@ -535,7 +578,66 @@ const tutorialStyles = `
 .dsht-tutorial summary { cursor: pointer; padding-block: 6px; color: var(--teacher-accent); }
 .dsht-tutorial [role=alert] { color: var(--dsw-alias-state-error-primary); }
 .dsht-tutorial ol { margin: 0; padding-inline-start: 22px; line-height: 2; }
-@media (max-width: 760px) { .dsht-tutorial .tut-layout { grid-template-columns: minmax(0,1fr); } }
+.dsht-tutorial.tut-stack { display: grid; gap: 16px; }
+.dsht-tutorial { container: tutorial / inline-size; }
+.dsht-tutorial .tut-card {
+  --tut-pad: clamp(16px, 2.7cqi, 28px);
+  padding: var(--tut-pad); gap: 18px; border-radius: 19px;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--dsw-alias-label-primary) 3%, transparent);
+}
+.dsht-tutorial :is(.tut-path,.tut-meta,.tut-path span,.tut-step,.tut-hero small,.tut-share strong,.tut-bottom) {
+  display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+}
+.dsht-tutorial .tut-path, .dsht-tutorial .tut-bottom { justify-content: space-between; }
+.dsht-tutorial .tut-path { color: var(--teacher-muted); font-size: 13px; }
+.dsht-tutorial .tut-path svg:first-child, .dsht-tutorial .tut-step svg, .dsht-tutorial .tut-share svg { color: var(--teacher-accent); }
+.dsht-tutorial .tut-hero {
+  margin: calc(-1 * var(--tut-pad)); margin-bottom: 0; padding: 23px 24% 23px var(--tut-pad);
+  border-radius: 18px 18px 0 0; display: grid; gap: 9px; position: relative;
+  border-bottom: 1px solid var(--teacher-line); background: linear-gradient(109deg,
+    var(--teacher-tint), transparent 57%, var(--teacher-tint));
+}
+.dsht-tutorial .tut-hero small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.dsht-tutorial .tut-hero small svg { width: 15px; height: 15px; }
+.dsht-tutorial .tut-orbits { position: absolute; inset: 10% 1% auto auto; height: 80%; width: 24%; color: var(--teacher-accent); }
+.dsht-tutorial .tut-status { display: inline-flex; align-items: center; gap: 6px; color: var(--teacher-accent); font-size: 12px; font-weight: 650; }
+.dsht-tutorial .tut-status::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.dsht-tutorial h1 { font-size: clamp(22px, 2.6cqi, 28px); letter-spacing: -.025em; text-wrap: balance; }
+.dsht-tutorial .tut-prompt { font-size: 16px; line-height: 1.8; padding: 0 0 5px; background: none; }
+.dsht-tutorial .tut-stack { gap: 15px; }
+.dsht-tutorial label { font-weight: 550; }
+.dsht-tutorial :is(textarea,input:not([type=checkbox]),select) { font-weight: 400; line-height: 1.65; }
+.dsht-tutorial :is(textarea,input,select):focus-visible { outline: 2px solid var(--teacher-accent); outline-offset: 2px; }
+.dsht-tutorial textarea { padding: 12px 15px; background: color-mix(in srgb, var(--dsw-alias-bg-base) 60%, transparent); }
+.dsht-tutorial .tut-extra { font-size: 13px; }
+.dsht-tutorial .tut-extra[open] { flex: 1 0 100%; min-width: 0; }
+.dsht-tutorial .tut-extra[open] summary { margin-bottom: 5px; }
+.dsht-tutorial .tut-share { gap: 9px; border-top: 1px solid var(--teacher-line); padding-top: 16px; }
+.dsht-tutorial .tut-share strong { font-weight: 600; }
+.dsht-tutorial .tut-share button { color: var(--teacher-accent); }
+.dsht-tutorial .tut-bottom { border-top: 1px solid var(--teacher-line); padding-top: 15px; }
+.dsht-tutorial .tut-bottom button:not(.dsht-primary), .dsht-tutorial [data-action=delete] {
+  border-color: transparent; color: var(--teacher-muted); padding: 5px;
+}
+.dsht-tutorial .tut-bottom button:hover, .dsht-tutorial [data-action=delete]:hover { color: var(--teacher-accent); }
+.dsht-tutorial ol { padding: 0; list-style: none; counter-reset: objective; }
+.dsht-tutorial li { display: flex; position: relative; gap: 14px; padding-block: 7px; align-items: center; }
+.dsht-tutorial li::before {
+  counter-increment: objective; content: counter(objective, decimal-leading-zero);
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 12px;
+  background: var(--dsw-alias-fill-l1); font-variant-numeric: tabular-nums;
+}
+.dsht-tutorial .tut-tag::before { background: var(--dsw-alias-button-primary-fill); color: var(--dsw-alias-label-primary-inverted); }
+.dsht-tutorial li:not(:last-child)::after { content: ''; position: absolute; inset: calc(50% + 15px) auto auto 15px; height: 14px; border-left: 1px solid var(--teacher-line); }
+.dsht-tutorial aside .tut-card { gap: 12px; }
+.dsht-tutorial [role=alert] { background: var(--dsw-alias-bg-layer-1); padding: 10px; border-inline-start: 3px solid currentColor; }
+@container tutorial (max-width: 740px) {
+  .dsht-tutorial .tut-layout { grid-template-columns: minmax(0,1fr); }
+  .dsht-tutorial .tut-path > small, .dsht-tutorial .tut-orbits { display: none; }
+  .dsht-tutorial .tut-hero { padding: var(--tut-pad); }
+  .dsht-tutorial .tut-card { gap: 14px; }
+  .dsht-tutorial .dsht-actions button { padding: 7px 9px; }
+}
 `
 
 /**
@@ -12792,7 +12894,8 @@ function MermaidDiagram({ code, t }) {
       }
       function button(id, onClick = () => step(id), primary = false, disabled = false, label = tr(id)) {
         return h('button', { type: 'button', key: id, 'data-action': id, onClick, disabled: busy || disabled,
-          className: primary ? 'dsht-primary' : '' }, label)
+          className: primary ? 'dsht-primary' : '' }, label,
+        primary ? h(ChevronIcon) : null)
       }
       const actions = (...children) => h('div', { className: 'dsht-actions' }, ...children)
       const card = (...children) => h('section', { className: 'tut-card' }, ...children)
@@ -12838,7 +12941,8 @@ function MermaidDiagram({ code, t }) {
       }
 
       function request() {
-        return h('div', { className: 'tut-stack' },
+        return h('div', { className: 'tut-stack tut-share' },
+          h('strong', null, h(TeacherIcon, { name: 'tutorial' }), tr('share')),
           h('small', null, tr('bridge')),
           session.currentStep === 'respond' && answer ? check('include', 'include', {
             checked: include, onChange: e => { setInclude(e.target.checked); setPreview(''); setNotice(null) },
@@ -12857,6 +12961,11 @@ function MermaidDiagram({ code, t }) {
         const ids = context.prerequisites.filter(id => id !== session.prerequisiteId)
         const alternatives = ['ask', 'explain', 'example', 'counterexample', 'hint', 'selfExplain', 'verify', 'skip', 'summarize']
           .filter(id => legal.includes(id) && (id !== current || id === 'hint'))
+        const primary = new Set([next, 'explain', 'hint', 'verify'])
+        if (current === 'review') primary.add('counterexample')
+        if (current === 'verify') primary.add('summarize')
+        const choice = id => button(id, undefined, next === id)
+        const extra = alternatives.filter(id => !primary.has(id))
         const summary = h('div', { className: 'tut-stack' },
           h('h2', null, tr('summary')),
           h('small', null, tr('steps', { n: session.revision }), ' · ', tr(saved ? 'saved' : 'temporary')),
@@ -12868,30 +12977,42 @@ function MermaidDiagram({ code, t }) {
             h('p', null, session.checkpoints.map(key => tr(key)).join(' → '))))
         return h('div', { className: 'tut-layout', 'data-revision': session.revision, 'data-session-id': session.sessionId },
           h('div', { className: 'tut-stack' },
-            card(h('small', { className: 'tut-tag' }, [tr(session.status), session.prerequisiteId || session.topicKnowledgeIds[0]]
-              .filter(Boolean).join(' · ')),
-            h('h1', null, session.goal),
-            ref ? h('small', null, ref.materialId + ' · L' + ref.startLine + '–' + ref.endLine + ' · ' + ref.sha256.slice(0, 12)) : null,
+            card(h('div', { className: 'tut-hero' },
+              h('div', { className: 'tut-meta' },
+                h('span', { className: 'tut-status' }, tr(session.status)),
+                h('small', null, session.prerequisiteId || session.topicKnowledgeIds[0])),
+              h('h1', null, session.goal),
+              ref ? h('small', null, h(TeacherIcon, { name: 'notes' }), ref.materialId + ' · L' + ref.startLine +
+                '–' + ref.endLine + ' · ' + ref.sha256.slice(0, 12)) : null,
+              h('svg', { className: 'tut-orbits', viewBox: '0 0 164 100', fill: 'none', 'aria-hidden': true },
+                [0, 60, 120].map(deg => h('g', { key: deg, transform: 'rotate(' + deg + ' 82 50)' },
+                  h('ellipse', { cx: 82, cy: 50, rx: 49, ry: 20, stroke: 'currentColor', strokeWidth: 1.4, opacity: .55 }),
+                  h('circle', { cx: 131, cy: 50, r: 3.8, fill: 'currentColor' }))),
+                h('circle', { cx: 82, cy: 50, r: 8, fill: 'currentColor' }))),
             active ? h('div', { className: 'tut-stack' },
-              h('h2', null, tr(current), current === 'hint' ? ' ' + session.hintLevel + '/3' : ''),
+              h('h2', { className: 'tut-step' }, h(TeacherIcon, { name: 'tutorial' }), tr(current), current === 'hint' ? ' ' + session.hintLevel + '/3' : ''),
               h('p', { className: 'tut-prompt' }, tutorialLesson(session, tr('language') === 'en')),
               current === 'verify' ? (context.target
                 ? actions(button('quiz', openQuiz, true), h('small', null, tr('independent')))
                 : h('small', null, tr('noQuiz'))) : null,
-              legal.includes('respond') ? label(tr('answer'), h('textarea', { name: 'answer', disabled: busy, value: answer,
+              legal.includes('respond') ? label(tr('answer'), h('textarea', { name: 'answer', disabled: busy, value: answer, rows: 4, placeholder: tr('placeholderAnswer'),
                 maxLength: 2000, onChange: event => setAnswer(event.target.value) })) : null,
+              current === 'respond' && answer ? h('details', null,
+                h('summary', null, tr('yourResponse')), h('p', { className: 'tut-response' }, answer)) : null,
               current === 'respond' ? request() : null,
               current === 'respond' ? feedback() : null,
-              next ? h('small', null, tr('next') + ' · ' + tr(next)) : null,
               actions(legal.includes('respond') ? button('respond', undefined, true, !answer.trim()) : null,
-                ...alternatives.map(id => button(id, undefined, next === id))),
+                ...alternatives.filter(id => primary.has(id)).map(choice),
+                extra.length ? h('details', { className: 'tut-extra', key: session.revision },
+                  h('summary', null, tr('more')), actions(...extra.map(choice))) : null),
               context.issue ? h('small', null, tr(context.issue === 'missing' ? 'missingGraph' : context.issue)) : null,
               legal.includes('prerequisite') && ids.length ? actions(...ids.map(id =>
                 button('prerequisite-' + id, () => step('prerequisite', { knowledgeId: id }),
                   false, false, tr('prerequisite') + ' · ' + id))) : null,
               current !== 'respond' ? request() : null) : null,
-            actions(...['pause', 'resume', 'finish', 'cancel'].filter(id => legal.includes(id))
-              .map(id => button(id, undefined, next === id))))),
+            legal.length ? h('div', { className: 'tut-bottom' },
+              next ? h('small', null, tr('next') + ' · ' + tr(next)) : null,
+              actions(...['pause', 'resume', 'finish', 'cancel'].filter(id => legal.includes(id)).map(choice))) : null)),
           h('aside', { className: 'tut-stack' },
             card(h('h2', null, tr('plan')), h('ol', null, session.plannedObjectives.map(id =>
               h('li', { key: id, className: id === current ? 'tut-tag' : '',
@@ -12906,7 +13027,9 @@ function MermaidDiagram({ code, t }) {
         setNotice(null)
       } })
       return h('main', { className: 'dsht-controls dsht-tutorial tut-stack', 'aria-busy': busy },
-        h('strong', { className: 'tut-tag' }, course.title + ' · ' + t('teacher.tutorial')),
+        h('header', { className: 'tut-path' },
+          h('span', null, h(TeacherIcon, { name: 'teacher' }), course.title, h(ChevronIcon), t('teacher.tutorial')),
+          h('small', null, tr('local'))),
         warning ? h('p', { role: 'status' }, tr(warning)) : null,
         problem ? actions(h('p', { role: 'alert' }, tr(problem)),
           ['conflict', 'stale'].includes(problem) ? button('reload', load) : null) : null,
@@ -13094,7 +13217,7 @@ function MermaidDiagram({ code, t }) {
       }
       function deckList(ids, label) {
         return h('details', { className: 'dsht-list' },
-          h('summary', null, label, ' · ', ids.length),
+          h('summary', null, h(ChevronIcon), label, ' · ', ids.length),
           ids.length ? h('ul', null, ids.map(id => {
             const item = catalogue.get(id)
             return h('li', { key: id },
@@ -13118,12 +13241,16 @@ function MermaidDiagram({ code, t }) {
             button(t(label), click, h(TeacherIcon, { name: read ? 'notes' : 'quiz' }), 'dsht-primary'),
             !course ? available.filter(item => item.id !== 'quiz').map(item =>
               button(t(item.labelKey), () => open(item.id), h(TeacherIcon, { name: item.id }), '', { key: item.id })) : null),
-          h('svg', { className: 'dsht-books', viewBox: '0 0 250 175', fill: 'none', 'aria-hidden': true },
+          h('svg', { className: 'dsht-books', viewBox: '0 0 234 184', fill: 'none', 'aria-hidden': true },
+            h('ellipse', { cx: 114, cy: 151, rx: 103, ry: 22, fill: 'currentColor', opacity: 0.09 }),
+            h('path', { d: 'M19 31q12 0 12-13 0 13 12 13-12 0-12 13 0-13-12-13ZM205 25h10m-5-5v10M7 126h10m-5-5v10',
+              stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', opacity: 0.65 }),
             [0, 1, 2].map(i => h('g', { key: i, transform: 'translate(' + [23, 4, 18][i] + ' ' + (69 - 28 * i) + ')' },
-              h('path', { d: 'M15 47L105 13L191 39V59L99 96L15 68Q6 61 15 47Z', fill: 'var(--dsw-alias-bg-layer-1)', stroke: 'currentColor', strokeWidth: 2 }),
-              h('path', { d: 'M14 46L107 10L194 38L99 76Z', fill: 'currentColor', opacity: [0.55, 0.28, 0.95][i] }),
-              h('path', { d: 'M99 76L14 46Q5 55 15 68L99 96Z', fill: 'currentColor', opacity: 0.8 }),
-              h('path', { d: 'M103 82L184 51M104 89L184 57', stroke: 'currentColor', opacity: 0.45 }),
+              h('path', { d: 'M14 46L107 10L192 38V59L99 96L15 68Q5 55 14 46Z', fill: 'var(--dsw-alias-bg-layer-1)', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round' }),
+              h('path', { d: 'M14 46L107 10L192 38L99 76Z', fill: 'currentColor', opacity: [0.55, 0.24, 0.96][i] }),
+              h('path', { d: 'M99 76L14 46Q5 55 15 68L99 96Z', fill: 'currentColor', opacity: [0.73, 0.44, 0.85][i] }),
+              h('path', { d: 'M104 81L187 48M104 88L187 55', stroke: 'currentColor', opacity: 0.4 }),
+              i === 1 ? h('path', { d: 'M144 69l16-6v27l-8-3-8 10Z', fill: 'var(--dsw-alias-label-primary)' }) : null,
               i === 2 ? h('path', { d: 'M72 37L109 23M82 41L123 26', stroke: 'var(--dsw-alias-bg-layer-1)', strokeWidth: 3 }) : null))))
       }
 
@@ -13155,15 +13282,15 @@ function MermaidDiagram({ code, t }) {
             plan ? suggestion() : null,
             data && course ? h(React.Fragment, null,
               h('h2', null, t('teacher.modules')),
-              h('div', { className: 'dsht-grid' },
+              h('div', { className: 'dsht-grid dsht-tools' },
                 available.map(item => h('button', {
                   type: 'button', key: item.id, className: 'dsht-card', onClick: () => open(item.id),
                 }, h('span', { className: 'dsht-card-top' },
-                  h('span', { className: 'dsht-icon' }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),
+                  h('span', { className: 'dsht-icon', 'data-module': item.id }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),
                 h('strong', null, t(item.labelKey)), h('span', { className: 'dsht-secondary' }, t(item.labelKey + 'Hint'))))),
               deckList(course.deckIds, t('teacher.courseDecks')),
               course.materials.length ? h('details', { className: 'dsht-list' },
-                h('summary', null, t('teacher.materials'), ' · ', course.materials.length),
+                h('summary', null, h(ChevronIcon), t('teacher.materials'), ' · ', course.materials.length),
                 h('ul', null, course.materials.map(item => h('li', { key: item.id }, item.label)))) : null)
               : data ? h(React.Fragment, null,
                 data.courses.length ? h('div', { className: 'dsht-grid' }, data.courses.map(courseCard))

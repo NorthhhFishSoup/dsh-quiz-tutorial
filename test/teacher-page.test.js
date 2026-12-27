@@ -28,11 +28,11 @@ function fixture() {
   return { ok: true, courses: [course], decks: [intro, other], unassigned: ['extra'], errors: [] }
 }
 
-function mount({ language = 'zh', initial = {}, respond = () => fixture() } = {}) {
+function mount({ language = 'zh', initial = {}, respond = () => fixture(), globals = {} } = {}) {
   const calls = []
   const memory = memoryStorage({ initial })
   const client = loadClient({
-    memory,
+    memory, globals,
     fetch: async (url, options) => {
       calls.push({ url, options })
       const result = await respond(url, options)
@@ -97,7 +97,11 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture() } = {}
     node.props.onClick()
   }
   page()
-  return { t, calls, memory, page, form, click }
+  function tutorial() {
+    const node = component(page(), 'TutorialPage')
+    return render(node.type, node.props)
+  }
+  return { t, calls, memory, page, form, click, tutorial }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -205,4 +209,49 @@ test('overview errors keep all-decks entry available and support retry', async (
   click('refresh.retry')
   await settle()
   assert.ok(textContent(page()).includes('Operating systems'))
+})
+
+test('interactive tutorial renders in both locales, suppresses duplicate actions and invalidates stale copies', async () => {
+  for (const language of ['zh', 'en']) {
+    const key = 'dsh-teacher:tutorial:v1'
+    const copies = []
+    const { click, tutorial, memory, t } = mount({
+      language, initial: { [ACTIVE]: 'os' }, globals: {
+        FormData: Map, navigator: { clipboard: { writeText: s => copies.push(s) } },
+      },
+    })
+    await settle()
+    click('teacher.tutorial')
+    tutorial()
+    await settle()
+    const button = id => elements(tutorial(), 'button').find(node => node.props['data-action'] === id)
+    const fields = [['goal', 'Mutex'], ['topic', 'os.mutex'], ['save', 'on']]
+    const submit = elements(tutorial(), 'form')[0].props.onSubmit
+    submit({ preventDefault() {}, currentTarget: fields })
+    submit({ preventDefault() {}, currentTarget: fields })
+    await settle()
+    const events = () => JSON.parse(memory.peek(key)).events
+    assert.equal(events().length, 1)
+    const answer = elements(tutorial(), 'textarea').find(node => node.props.name === 'answer')
+    answer.props.onChange({ target: { value: 'PRIVATE ANSWER' } })
+    const respond = button('respond').props.onClick
+    respond()
+    respond()
+    await settle()
+    assert.equal(events().length, 2)
+    assert.doesNotMatch(memory.peek(key), /PRIVATE/)
+    button('send').props.onClick()
+    await settle()
+    button('copy').props.onClick()
+    await settle()
+    assert.equal(copies.length, 1)
+    assert.doesNotMatch(copies[0], /PRIVATE/)
+    memory.unseed(key)
+    button('copy').props.onClick()
+    await settle()
+    assert.equal(copies.length, 1)
+    assert.ok(textContent(tutorial()).includes(t('tutorial.conflict')))
+    assert.equal(button('copy'), undefined)
+    assert.equal(memory.peek(HISTORY_KEY), null)
+  }
 })

@@ -4,7 +4,7 @@
 `dsh-quiz-tutorial`，插件仍注册到 `quiz` 面板。这里的 v2.0 指工作台实现，
 安装已发布的旧包不会自动获得这些功能。
 
-![一门课的学习建议、进度和三个学习入口](screenshots/teacher.png)
+![一门课的学习建议、进度和四个学习入口](screenshots/teacher.png)
 
 ## 从已有题集开始
 

@@ -177,7 +177,7 @@
       }
       function deckList(ids, label) {
         return h('details', { className: 'dsht-list' },
-          h('summary', null, label, ' · ', ids.length),
+          h('summary', null, h(ChevronIcon), label, ' · ', ids.length),
           ids.length ? h('ul', null, ids.map(id => {
             const item = catalogue.get(id)
             return h('li', { key: id },
@@ -201,12 +201,16 @@
             button(t(label), click, h(TeacherIcon, { name: read ? 'notes' : 'quiz' }), 'dsht-primary'),
             !course ? available.filter(item => item.id !== 'quiz').map(item =>
               button(t(item.labelKey), () => open(item.id), h(TeacherIcon, { name: item.id }), '', { key: item.id })) : null),
-          h('svg', { className: 'dsht-books', viewBox: '0 0 250 175', fill: 'none', 'aria-hidden': true },
+          h('svg', { className: 'dsht-books', viewBox: '0 0 234 184', fill: 'none', 'aria-hidden': true },
+            h('ellipse', { cx: 114, cy: 151, rx: 103, ry: 22, fill: 'currentColor', opacity: 0.09 }),
+            h('path', { d: 'M19 31q12 0 12-13 0 13 12 13-12 0-12 13 0-13-12-13ZM205 25h10m-5-5v10M7 126h10m-5-5v10',
+              stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', opacity: 0.65 }),
             [0, 1, 2].map(i => h('g', { key: i, transform: 'translate(' + [23, 4, 18][i] + ' ' + (69 - 28 * i) + ')' },
-              h('path', { d: 'M15 47L105 13L191 39V59L99 96L15 68Q6 61 15 47Z', fill: 'var(--dsw-alias-bg-layer-1)', stroke: 'currentColor', strokeWidth: 2 }),
-              h('path', { d: 'M14 46L107 10L194 38L99 76Z', fill: 'currentColor', opacity: [0.55, 0.28, 0.95][i] }),
-              h('path', { d: 'M99 76L14 46Q5 55 15 68L99 96Z', fill: 'currentColor', opacity: 0.8 }),
-              h('path', { d: 'M103 82L184 51M104 89L184 57', stroke: 'currentColor', opacity: 0.45 }),
+              h('path', { d: 'M14 46L107 10L192 38V59L99 96L15 68Q5 55 14 46Z', fill: 'var(--dsw-alias-bg-layer-1)', stroke: 'currentColor', strokeWidth: 2, strokeLinejoin: 'round' }),
+              h('path', { d: 'M14 46L107 10L192 38L99 76Z', fill: 'currentColor', opacity: [0.55, 0.24, 0.96][i] }),
+              h('path', { d: 'M99 76L14 46Q5 55 15 68L99 96Z', fill: 'currentColor', opacity: [0.73, 0.44, 0.85][i] }),
+              h('path', { d: 'M104 81L187 48M104 88L187 55', stroke: 'currentColor', opacity: 0.4 }),
+              i === 1 ? h('path', { d: 'M144 69l16-6v27l-8-3-8 10Z', fill: 'var(--dsw-alias-label-primary)' }) : null,
               i === 2 ? h('path', { d: 'M72 37L109 23M82 41L123 26', stroke: 'var(--dsw-alias-bg-layer-1)', strokeWidth: 3 }) : null))))
       }
 
@@ -238,15 +242,15 @@
             plan ? suggestion() : null,
             data && course ? h(React.Fragment, null,
               h('h2', null, t('teacher.modules')),
-              h('div', { className: 'dsht-grid' },
+              h('div', { className: 'dsht-grid dsht-tools' },
                 available.map(item => h('button', {
                   type: 'button', key: item.id, className: 'dsht-card', onClick: () => open(item.id),
                 }, h('span', { className: 'dsht-card-top' },
-                  h('span', { className: 'dsht-icon' }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),
+                  h('span', { className: 'dsht-icon', 'data-module': item.id }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),
                 h('strong', null, t(item.labelKey)), h('span', { className: 'dsht-secondary' }, t(item.labelKey + 'Hint'))))),
               deckList(course.deckIds, t('teacher.courseDecks')),
               course.materials.length ? h('details', { className: 'dsht-list' },
-                h('summary', null, t('teacher.materials'), ' · ', course.materials.length),
+                h('summary', null, h(ChevronIcon), t('teacher.materials'), ' · ', course.materials.length),
                 h('ul', null, course.materials.map(item => h('li', { key: item.id }, item.label)))) : null)
               : data ? h(React.Fragment, null,
                 data.courses.length ? h('div', { className: 'dsht-grid' }, data.courses.map(courseCard))

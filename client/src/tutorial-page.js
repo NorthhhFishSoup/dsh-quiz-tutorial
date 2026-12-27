@@ -174,7 +174,8 @@
       }
       function button(id, onClick = () => step(id), primary = false, disabled = false, label = tr(id)) {
         return h('button', { type: 'button', key: id, 'data-action': id, onClick, disabled: busy || disabled,
-          className: primary ? 'dsht-primary' : '' }, label)
+          className: primary ? 'dsht-primary' : '' }, label,
+        primary ? h(ChevronIcon) : null)
       }
       const actions = (...children) => h('div', { className: 'dsht-actions' }, ...children)
       const card = (...children) => h('section', { className: 'tut-card' }, ...children)
@@ -220,7 +221,8 @@
       }
 
       function request() {
-        return h('div', { className: 'tut-stack' },
+        return h('div', { className: 'tut-stack tut-share' },
+          h('strong', null, h(TeacherIcon, { name: 'tutorial' }), tr('share')),
           h('small', null, tr('bridge')),
           session.currentStep === 'respond' && answer ? check('include', 'include', {
             checked: include, onChange: e => { setInclude(e.target.checked); setPreview(''); setNotice(null) },
@@ -239,6 +241,11 @@
         const ids = context.prerequisites.filter(id => id !== session.prerequisiteId)
         const alternatives = ['ask', 'explain', 'example', 'counterexample', 'hint', 'selfExplain', 'verify', 'skip', 'summarize']
           .filter(id => legal.includes(id) && (id !== current || id === 'hint'))
+        const primary = new Set([next, 'explain', 'hint', 'verify'])
+        if (current === 'review') primary.add('counterexample')
+        if (current === 'verify') primary.add('summarize')
+        const choice = id => button(id, undefined, next === id)
+        const extra = alternatives.filter(id => !primary.has(id))
         const summary = h('div', { className: 'tut-stack' },
           h('h2', null, tr('summary')),
           h('small', null, tr('steps', { n: session.revision }), ' · ', tr(saved ? 'saved' : 'temporary')),
@@ -250,30 +257,42 @@
             h('p', null, session.checkpoints.map(key => tr(key)).join(' → '))))
         return h('div', { className: 'tut-layout', 'data-revision': session.revision, 'data-session-id': session.sessionId },
           h('div', { className: 'tut-stack' },
-            card(h('small', { className: 'tut-tag' }, [tr(session.status), session.prerequisiteId || session.topicKnowledgeIds[0]]
-              .filter(Boolean).join(' · ')),
-            h('h1', null, session.goal),
-            ref ? h('small', null, ref.materialId + ' · L' + ref.startLine + '–' + ref.endLine + ' · ' + ref.sha256.slice(0, 12)) : null,
+            card(h('div', { className: 'tut-hero' },
+              h('div', { className: 'tut-meta' },
+                h('span', { className: 'tut-status' }, tr(session.status)),
+                h('small', null, session.prerequisiteId || session.topicKnowledgeIds[0])),
+              h('h1', null, session.goal),
+              ref ? h('small', null, h(TeacherIcon, { name: 'notes' }), ref.materialId + ' · L' + ref.startLine +
+                '–' + ref.endLine + ' · ' + ref.sha256.slice(0, 12)) : null,
+              h('svg', { className: 'tut-orbits', viewBox: '0 0 164 100', fill: 'none', 'aria-hidden': true },
+                [0, 60, 120].map(deg => h('g', { key: deg, transform: 'rotate(' + deg + ' 82 50)' },
+                  h('ellipse', { cx: 82, cy: 50, rx: 49, ry: 20, stroke: 'currentColor', strokeWidth: 1.4, opacity: .55 }),
+                  h('circle', { cx: 131, cy: 50, r: 3.8, fill: 'currentColor' }))),
+                h('circle', { cx: 82, cy: 50, r: 8, fill: 'currentColor' }))),
             active ? h('div', { className: 'tut-stack' },
-              h('h2', null, tr(current), current === 'hint' ? ' ' + session.hintLevel + '/3' : ''),
+              h('h2', { className: 'tut-step' }, h(TeacherIcon, { name: 'tutorial' }), tr(current), current === 'hint' ? ' ' + session.hintLevel + '/3' : ''),
               h('p', { className: 'tut-prompt' }, tutorialLesson(session, tr('language') === 'en')),
               current === 'verify' ? (context.target
                 ? actions(button('quiz', openQuiz, true), h('small', null, tr('independent')))
                 : h('small', null, tr('noQuiz'))) : null,
-              legal.includes('respond') ? label(tr('answer'), h('textarea', { name: 'answer', disabled: busy, value: answer,
+              legal.includes('respond') ? label(tr('answer'), h('textarea', { name: 'answer', disabled: busy, value: answer, rows: 4, placeholder: tr('placeholderAnswer'),
                 maxLength: 2000, onChange: event => setAnswer(event.target.value) })) : null,
+              current === 'respond' && answer ? h('details', null,
+                h('summary', null, tr('yourResponse')), h('p', { className: 'tut-response' }, answer)) : null,
               current === 'respond' ? request() : null,
               current === 'respond' ? feedback() : null,
-              next ? h('small', null, tr('next') + ' · ' + tr(next)) : null,
               actions(legal.includes('respond') ? button('respond', undefined, true, !answer.trim()) : null,
-                ...alternatives.map(id => button(id, undefined, next === id))),
+                ...alternatives.filter(id => primary.has(id)).map(choice),
+                extra.length ? h('details', { className: 'tut-extra', key: session.revision },
+                  h('summary', null, tr('more')), actions(...extra.map(choice))) : null),
               context.issue ? h('small', null, tr(context.issue === 'missing' ? 'missingGraph' : context.issue)) : null,
               legal.includes('prerequisite') && ids.length ? actions(...ids.map(id =>
                 button('prerequisite-' + id, () => step('prerequisite', { knowledgeId: id }),
                   false, false, tr('prerequisite') + ' · ' + id))) : null,
               current !== 'respond' ? request() : null) : null,
-            actions(...['pause', 'resume', 'finish', 'cancel'].filter(id => legal.includes(id))
-              .map(id => button(id, undefined, next === id))))),
+            legal.length ? h('div', { className: 'tut-bottom' },
+              next ? h('small', null, tr('next') + ' · ' + tr(next)) : null,
+              actions(...['pause', 'resume', 'finish', 'cancel'].filter(id => legal.includes(id)).map(choice))) : null)),
           h('aside', { className: 'tut-stack' },
             card(h('h2', null, tr('plan')), h('ol', null, session.plannedObjectives.map(id =>
               h('li', { key: id, className: id === current ? 'tut-tag' : '',
@@ -288,7 +307,9 @@
         setNotice(null)
       } })
       return h('main', { className: 'dsht-controls dsht-tutorial tut-stack', 'aria-busy': busy },
-        h('strong', { className: 'tut-tag' }, course.title + ' · ' + t('teacher.tutorial')),
+        h('header', { className: 'tut-path' },
+          h('span', null, h(TeacherIcon, { name: 'teacher' }), course.title, h(ChevronIcon), t('teacher.tutorial')),
+          h('small', null, tr('local'))),
         warning ? h('p', { role: 'status' }, tr(warning)) : null,
         problem ? actions(h('p', { role: 'alert' }, tr(problem)),
           ['conflict', 'stale'].includes(problem) ? button('reload', load) : null) : null,
