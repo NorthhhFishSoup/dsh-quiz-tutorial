@@ -32,6 +32,7 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
 
 ## What it does
 
+- **Question quality review (v1.6.0, unreleased)** lets you rate a submitted question, remove that rating, and review repeated distractors for the current version. [Rules and limits](docs/item-quality.md)
 - **Recommended next question (v1.5.0, unreleased)**: open Learning or use the shortcut
   after answering. Filter by subject, inspect the rationale and switch between suggestions
   from your local decks. Manual navigation and mistake review remain available.
