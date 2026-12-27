@@ -958,6 +958,8 @@ test('legacy v1 records keep empty snapshots and variantType is never inferred f
   assert.equal(aggregate.label, '递归锁错误', 'first chronological snapshot metadata wins')
   assert.equal(aggregate.category, 'concept')
   assert.equal(aggregate.knowledgeId, 'os.mutex')
+  assert.deepEqual(aggregate.knowledgeIds, ['os.mutex', 'os.other'])
+  assert.match(client.call('buildVariantGenerationRequest', [aggregate]), /`os\.other`/)
   assert.deepEqual(aggregate.familyIds, ['fam-mutex'])
   assert.equal(aggregate.distinctFamilies, 1)
   assert.equal(aggregate.distinctQuestions, 3)
@@ -1298,6 +1300,19 @@ function decoratedAggregates() {
     })),
   }))
 }
+
+test('copied subjects and labels escape explicit Markdown images, links, and HTML', () => {
+  const [target] = decoratedAggregates()
+  target.evidence[0].questionIdentity.questionId = 'a`b``c'
+  const request = client.call('buildVariantGenerationRequest', [{
+    ...target,
+    label: '<img src=x> ![label](https://example.org)',
+  }], { subject: '[subject](https://example.org) <b>OS</b>' })
+  assert.doesNotMatch(request, /<img|<b>|\[subject\]|\[label\]/)
+  assert.match(request, /&lt;img src=x&gt;/)
+  assert.match(request, /&lt;b&gt;OS&lt;\/b&gt;/)
+  assert.ok(request.includes('``` a`b``c ```'))
+})
 
 test('variant request is localized, sanitized and never includes raw prompts, notes or answers', () => {
   const aggregates = decoratedAggregates()

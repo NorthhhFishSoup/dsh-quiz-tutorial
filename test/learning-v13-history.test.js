@@ -203,6 +203,9 @@ test('malformed known v2 events are quarantined raw and never projected; version
   delete missingSnapshots.payload.misconceptionIds
   const wrongIndex = JSON.parse(JSON.stringify(base))
   wrongIndex.payload.misconceptionSnapshots[0].optionIndexes = [0]
+  const sharedIndex = structuredClone(base)
+  sharedIndex.payload.misconceptionIds.push('m-b')
+  sharedIndex.payload.misconceptionSnapshots.push({ id: 'm-b', optionIndexes: [3] })
   const extraSnapshotKey = JSON.parse(JSON.stringify(base))
   extraSnapshotKey.payload.misconceptionSnapshots[0].extra = true
   const wrongIdMetadata = JSON.parse(JSON.stringify(base))
@@ -216,7 +219,7 @@ test('malformed known v2 events are quarantined raw and never projected; version
   const foreign = {
     id: 'foreign-v2', schemaVersion: 2, source: 'reading', type: 'reading.finished', payload: { anything: true },
   }
-  const bad = [missingSnapshots, wrongIndex, extraSnapshotKey, wrongIdMetadata, badVariant, emptyTargets]
+  const bad = [missingSnapshots, wrongIndex, sharedIndex, extraSnapshotKey, wrongIdMetadata, badVariant, emptyTargets]
   bad.forEach((event, index) => { event.id = `bad-v2-${index}` })
   const memory = seededV2([...bad, futureV3, foreign])
   const result = readMemory(client, memory)

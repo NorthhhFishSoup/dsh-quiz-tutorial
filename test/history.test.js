@@ -1607,8 +1607,9 @@ test('appendAttempt retries once with the newest half on quota and preserves old
   assert.equal(activeWrites, 2)
   assert.deepEqual(JSON.parse(mem.data.get(KEY)).events, [quizEvent(a3), quizEvent(a4)])
 
-  // the retry also triggers after a non-quota setItem failure
+  // A transient non-quota failure must not turn into a successful partial write.
   const flakyMem = preload(memoryStorage(), [a1, a2, a3])
+  const flakyBefore = flakyMem.data.get(KEY)
   let flakyWrites = 0
   flakyMem.setPlan = (key) => {
     if (key !== KEY) return null
@@ -1616,9 +1617,9 @@ test('appendAttempt retries once with the newest half on quota and preserves old
     return flakyWrites === 1 ? new Error('flaky') : null
   }
   const flaky = append(flakyMem, a4)
-  assert.equal(flaky.ok, true)
-  assert.equal(flaky.quotaRetry, true)
-  assert.deepEqual(flaky.attempts, [a3, a4])
+  assert.deepEqual(flaky, { ok: false, code: 'storage', error: 'flaky' })
+  assert.equal(flakyWrites, 1)
+  assert.equal(flakyMem.data.get(KEY), flakyBefore)
 
   const fullMem = preload(memoryStorage(), [a1, a2, a3])
   const rawBefore = fullMem.data.get(KEY)
@@ -1654,6 +1655,7 @@ test('appendAttempt classifies quota versus generic storage failures', () => {
     [Object.assign(new Error('x'), { code: 22 }), 'quota'],
     [Object.assign(new Error('x'), { code: 1014 }), 'quota'],
     [new Error('QUOTA exceeded'), 'quota'],
+    [new Error('quota lookup unavailable'), 'storage'],
     [Object.assign(new Error('x'), { name: 'NS_ERROR_DOM_QUOTA_REACHED' }), 'quota'],
     [new Error('disk is full'), 'storage'],
   ]

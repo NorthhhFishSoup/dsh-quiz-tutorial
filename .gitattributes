@@ -1,0 +1,6 @@
+# Keep generated bundles and Markdown examples consistent across platforms.
+* text=auto eol=lf
+
+# Preserve upstream bytes for the vendored runtime and license.
+vendor/mermaid.min.js -text
+vendor/mermaid.LICENSE -text

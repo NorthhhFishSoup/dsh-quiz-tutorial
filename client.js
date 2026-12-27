@@ -3204,7 +3204,8 @@ function historyNormalizeMisconceptionSnapshots(rawSnapshots, ids, selected, cor
     const optionIndexes = historyStrictIndexList(raw.optionIndexes)
     if (optionIndexes === null || optionIndexes.length === 0) return null
     for (const index of optionIndexes) {
-      if (!wrongSet.has(index)) return null
+      // An option has at most one diagnosis. It cannot support two ids.
+      if (!wrongSet.delete(index)) return null
     }
     const snapshot = { id, optionIndexes }
     if (historyOwn(raw, 'knowledgeId')) {
@@ -3903,7 +3904,10 @@ function historyIsQuotaError(error) {
     const message = typeof error.message === 'string' ? error.message : String(error)
     if (error.code === 22 || error.code === 1014) return true
     if (name === 'NS_ERROR_DOM_QUOTA_REACHED') return true
-    return /quota/i.test(name) || /quota/i.test(message)
+    if (name === 'QuotaExceededError') return true
+    // Some storage adapters only expose a message. A mere mention of quota
+    // (e.g. a failed quota lookup) must never trigger destructive pruning.
+    return /^(?:quota exceeded|quotaexceedederror)$/i.test(message.trim())
   } catch {
     return false
   }
@@ -4138,7 +4142,8 @@ function appendAttempt(attempt, options = {}) {
   try {
     storage.setItem(HISTORY_KEY, fitted.serialized)
   } catch (error) {
-    const retry = historyQuotaRetryEvents(fitted.events)
+    // A transient storage failure is no reason to discard half the history.
+    const retry = historyIsQuotaError(error) ? historyQuotaRetryEvents(fitted.events) : null
     if (retry !== null) {
       try {
         storage.setItem(HISTORY_KEY, serializeLearningStore(retry.events))
@@ -4214,7 +4219,7 @@ function clearLearningHistory(storage = getHistoryStorage()) {
 /**
  * Remove exactly one deck's quiz attempts from the latest stored value.
  * Called by the page only after the backend deletion succeeded.  Only known
- * `quiz.attempt` v1 events with a readable matching payload `deckId` are
+ * `quiz.attempt` v1/v2 events with a readable matching payload `deckId` are
  * removed (valid or quarantined); unknown/future events are never touched.
  * A corrupt/partial store is backed up and rewritten.  A clean legacy store is
  * backed up and migrated to schema 2 only when something is actually removed;
@@ -5750,8 +5755,8 @@ function aggregateMisconceptions(evidence, policy = {}) {
     }
 
     const knowledgeValues = []
-    if (knowledgeId !== null) knowledgeValues.push(knowledgeId)
     for (const record of groupRecords) {
+      if (record.knowledgeId !== null) knowledgeValues.push(record.knowledgeId)
       for (const entry of record.questionKnowledgeIds) knowledgeValues.push(entry)
     }
 
@@ -6177,10 +6182,17 @@ function buildMisconceptionDiagnosisView(attempts, decks = [], options = {}) {
 
 /* ------------------------------------------------- variant request */
 
-function diagnosisStableId(value) {
-  if (typeof value !== 'string') return ''
-  const text = value.trim()
-  return DIAGNOSIS_STABLE_ID_PATTERN.test(text) ? text : ''
+// Escape after truncation, so the length limit cannot split an entity.
+function diagnosisMarkdownText(text) {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/[\\`\[\]*_~]/g, (char) => '&#' + char.charCodeAt(0) + ';')
+}
+
+// Question IDs can contain backticks. Keep the entire reference inside a code span.
+function diagnosisCodeSpan(text) {
+  if (!text.includes('`')) return '`' + text + '`'
+  const fence = '`'.repeat(1 + Math.max(...text.match(/`+/g).map((run) => run.length)))
+  return fence + ' ' + text + ' ' + fence
 }
 
 function diagnosisSanitizeVariantTypes(value) {
@@ -6342,8 +6354,8 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
       const cleanQuestion = diagnosisPlainText(ref.questionId, 80)
       if (cleanDeck === '' || cleanQuestion === '') continue
       const cleanVersion = ref.questionVersion === null ? '' : diagnosisPlainText(ref.questionVersion, 80)
-      let line = `- \`${cleanDeck}\` / \`${cleanQuestion}\``
-      if (cleanVersion !== '') line += ` @ \`${cleanVersion}\``
+      let line = `- ${diagnosisCodeSpan(cleanDeck)} / ${diagnosisCodeSpan(cleanQuestion)}`
+      if (cleanVersion !== '') line += ` @ ${diagnosisCodeSpan(cleanVersion)}`
       if (seenLines.has(line)) continue
       seenLines.add(line)
       refLines.push(line)
@@ -6361,7 +6373,7 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
   lines.push(en ? '## Subjects' : '## 主题')
   lines.push('')
   if (subjects.length > 0) {
-    lines.push(`- ${subjects.join(en ? ', ' : '、')}`)
+    lines.push(`- ${subjects.map(diagnosisMarkdownText).join(en ? ', ' : '、')}`)
   } else {
     lines.push(en ? '- (unspecified)' : '- （未指定）')
   }
@@ -6385,7 +6397,7 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
     const distinctQuestions = Number.isFinite(target.distinctQuestions) ? target.distinctQuestions : 0
     const distinctFamilies = Number.isFinite(target.distinctFamilies) ? target.distinctFamilies : 0
     const highConfidenceErrors = Number.isFinite(target.highConfidenceErrors) ? target.highConfidenceErrors : 0
-    lines.push(`- \`${target.id}\` — ${label}`)
+    lines.push(`- \`${target.id}\` — ${diagnosisMarkdownText(label)}`)
     if (en) {
       lines.push(`  - state: ${state}`)
       lines.push(`  - supporting: ${supporting}; counterevidence: ${counterevidence}; inconclusive: ${inconclusive}`)
@@ -6403,7 +6415,7 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
   lines.push('')
   lines.push(en ? '## Desired cognitive demands' : '## 认知要求')
   lines.push('')
-  for (const demand of cognitiveDemands) lines.push(`- ${demand}`)
+  for (const demand of cognitiveDemands) lines.push(`- ${diagnosisMarkdownText(demand)}`)
   lines.push('')
   if (includeSourceRefs) {
     lines.push(en ? '## Source question references' : '## 来源题目引用')
@@ -6982,9 +6994,9 @@ function MermaidDiagram({ code, t }) {
  *
  * Provides: NotebookIcon, scoreChip, statBox, MistakeDiagnosisPanel,
  * MistakeCard, NotebookMain, NotebookAside.
- * Requires: h + useState (factory prologue), MathText (components.js),
+ * Requires: h (factory prologue), MathText (components.js),
  * letterOf/text.js, formatTime/state.js, the shared diagnosis row/evidence
- * helpers (learning-ui.js) and buildVariantGenerationRequest (diagnosis.js).
+ * helpers (learning-ui.js) and useLearningCopy (learning-ui.js).
  */
 
     function NotebookIcon({ size = 16 }) {
@@ -7084,31 +7096,11 @@ function MermaidDiagram({ code, t }) {
      * Per-card diagnosis panel.  Its request state is local to this component,
      * so expanding/copying on one mistake never affects another card.
      */
-    function MistakeDiagnosisPanel({ question, targets, decks, t, onOpenQuestion }) {
-      const [requestState, setRequestState] = useState(null)
+    function MistakeDiagnosisPanel({ question, targets, decks, t, onOpenQuestion, diagnosis }) {
+      const requestCopy = useLearningCopy(diagnosis, decks, learningLanguage(t))
       const safeTargets = Array.isArray(targets) ? targets : []
       if (safeTargets.length === 0) return null
       const safeDecks = Array.isArray(decks) ? decks : []
-
-      function handleCopyRequest(target) {
-        if (target === null || typeof target !== 'object') return
-        if (learningDiagnosisSupportingCount(target) <= 0) return
-        if (typeof buildVariantGenerationRequest !== 'function') return
-        let markdown = ''
-        try {
-          markdown = buildVariantGenerationRequest([target], {
-            language: learningLanguage(t),
-            targetIds: [target.id],
-            includeSourceRefs: true,
-          })
-        } catch (error) {
-          markdown = ''
-        }
-        const text = typeof markdown === 'string' ? markdown : ''
-        const id = typeof target.id === 'string' ? target.id : ''
-        setRequestState({ id, text, ok: null })
-        learningWriteClipboard(text, (ok) => setRequestState({ id, text, ok }))
-      }
 
       return h('details', { className: 'dshq-mistake-diagnosis' },
         h('summary', { className: 'dshq-mistake-diagnosis-summary' },
@@ -7122,7 +7114,7 @@ function MermaidDiagram({ code, t }) {
               t('analytics.diagnosis.limitations.body'))),
           h('div', { className: 'dshq-mistake-diagnosis-list' },
             safeTargets.map((target, index) => learningDiagnosisTargetRow(
-              target, index, safeDecks, t, onOpenQuestion, handleCopyRequest, requestState)))))
+              target, index, safeDecks, t, onOpenQuestion, requestCopy.copyRequest, requestCopy.current)))))
     }
 
     function MistakeCard({ row, t, onView, onRedo, onToggle, onRemove, diagnosis, decks, onOpenQuestion }) {
@@ -7159,6 +7151,7 @@ function MermaidDiagram({ code, t }) {
           ? h(MistakeDiagnosisPanel, {
             question,
             targets: diagnosisTargets,
+            diagnosis,
             decks,
             t,
             onOpenQuestion,
@@ -7840,6 +7833,38 @@ function MermaidDiagram({ code, t }) {
       }
     }
 
+    // Tie previews to the data they describe. A late clipboard promise must
+    // never replace a newer copy result or resurrect a discarded preview.
+    function useLearningCopy(data, decks, language, period) {
+      const [entry, setEntry] = useState(null)
+      const current = entry && entry.data === data && entry.decks === decks
+        && entry.language === language && entry.period === period ? entry : null
+      useEffect(() => {
+        if (entry && !current) setEntry(previous => previous === entry ? null : previous)
+      }, [entry, current])
+
+      function copy(text, id) {
+        if (typeof text !== 'string' || !text) return
+        const pending = { data, decks, language, period, id, text, ok: null }
+        setEntry(pending)
+        learningWriteClipboard(text, ok => {
+          setEntry(previous => previous === pending ? { ...pending, ok } : previous)
+        })
+      }
+
+      function copyRequest(target) {
+        if (!target || !target.id || learningDiagnosisSupportingCount(target) <= 0) return
+        if (typeof buildVariantGenerationRequest !== 'function') return
+        copy(buildVariantGenerationRequest([target], {
+          language,
+          targetIds: [target.id],
+          includeSourceRefs: true,
+        }), target.id)
+      }
+
+      return { current, copy, copyRequest, reset: () => setEntry(null) }
+    }
+
     function learningTopicRow(row, t) {
       const subject = learningTextOr(row.subject, t('analytics.untaggedSubject'))
       const topic = learningTextOr(row.topic, t('analytics.untaggedTopic'))
@@ -7937,10 +7962,15 @@ function MermaidDiagram({ code, t }) {
       const [topicSort, setTopicSort] = useState('weakness')
       const [topicLimit, setTopicLimit] = useState(20)
       const [historyLimit, setHistoryLimit] = useState(30)
-      const [copyStatus, setCopyStatus] = useState(null)
-      const [summaryMarkdown, setSummaryMarkdown] = useState('')
       const [clearStatus, setClearStatus] = useState(null)
-      const [requestState, setRequestState] = useState(null)
+      const language = learningLanguage(t)
+      const summaryCopy = useLearningCopy(attempts, decks, language, period)
+      const requestCopy = useLearningCopy(attempts, decks, language, period)
+
+      function resetCopies() {
+        summaryCopy.reset()
+        requestCopy.reset()
+      }
 
       useEffect(() => {
         setTopicLimit(20)
@@ -7982,6 +8012,7 @@ function MermaidDiagram({ code, t }) {
       function settleClear(result) {
         if (result !== null && typeof result === 'object' && result.cancelled === true) return
         if (result !== null && typeof result === 'object' && result.ok === true) {
+          resetCopies()
           setClearStatus({ ok: true })
           return
         }
@@ -8000,29 +8031,7 @@ function MermaidDiagram({ code, t }) {
           period,
           periodLabel,
         })
-        const text = typeof markdown === 'string' ? markdown : ''
-        setSummaryMarkdown(text)
-        learningWriteClipboard(text, (ok) => setCopyStatus(ok ? 'ok' : 'error'))
-      }
-
-      function handleCopyRequest(target) {
-        if (target === null || typeof target !== 'object') return
-        if (learningDiagnosisSupportingCount(target) <= 0) return
-        if (typeof buildVariantGenerationRequest !== 'function') return
-        let markdown = ''
-        try {
-          markdown = buildVariantGenerationRequest([target], {
-            language: learningLanguage(t),
-            targetIds: typeof target.id === 'string' && target.id !== '' ? [target.id] : [],
-            includeSourceRefs: true,
-          })
-        } catch (error) {
-          markdown = ''
-        }
-        const text = typeof markdown === 'string' ? markdown : ''
-        const id = typeof target.id === 'string' ? target.id : ''
-        setRequestState({ id, text, ok: null })
-        learningWriteClipboard(text, (ok) => setRequestState({ id, text, ok }))
+        summaryCopy.copy(markdown)
       }
 
       function handleClear() {
@@ -8075,7 +8084,10 @@ function MermaidDiagram({ code, t }) {
           type: 'button',
           className: `dshq-filter${period === key ? ' is-active' : ''}`,
           'aria-pressed': period === key,
-          onClick: () => setPeriod(key),
+          onClick: () => {
+            if (key !== period) resetCopies()
+            setPeriod(key)
+          },
         }, t(`analytics.period.${key}`))))
 
       const emptyState = h('div', { className: 'dshq-empty' },
@@ -8144,7 +8156,7 @@ function MermaidDiagram({ code, t }) {
           ? misconceptionEmpty
           : h('div', { className: 'dshq-learning-list' },
             diagnosisTargets.map((target, index) => learningDiagnosisTargetRow(
-              target, index, safeDecks, t, onOpenQuestion, handleCopyRequest, requestState))))
+              target, index, safeDecks, t, onOpenQuestion, requestCopy.copyRequest, requestCopy.current))))
         : (misconceptions.length === 0
           ? misconceptionEmpty
           : h('div', { className: 'dshq-learning-list' },
@@ -8201,14 +8213,14 @@ function MermaidDiagram({ code, t }) {
             disabled: !hasStoredData,
             onClick: handleClear,
           }, t('analytics.clearHistory', { n: attemptCount }))),
-        copyStatus === 'ok'
+        summaryCopy.current?.ok === true
           ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' }, t('analytics.copyDone'))
           : null,
-        copyStatus === 'error'
+        summaryCopy.current?.ok === false
           ? h('p', { className: 'dshq-learning-status is-error', role: 'alert' }, t('analytics.copyFailed'))
           : null,
-        copyStatus === 'error'
-          ? h('pre', { className: 'dshq-summary-preview', tabIndex: 0, readOnly: true }, summaryMarkdown)
+        summaryCopy.current?.ok === false
+          ? h('pre', { className: 'dshq-summary-preview', tabIndex: 0, readOnly: true }, summaryCopy.current.text)
           : null,
         clearStatus !== null && clearStatus.ok === true
           ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' }, t('analytics.cleared'))
@@ -8479,11 +8491,11 @@ function MermaidDiagram({ code, t }) {
         : null
 
       const analyticsSummary = useMemo(() => buildQuizOverview(history).summary, [history])
-      // Built once per history/deck change for the notebook; cards split it by
-      // their own question/option evidence without recomputing the diagnosis.
+      // Only the notebook needs a full-history view. The dashboard applies
+      // its own period filter, and practice should not scan every deck.
       const notebookDiagnosis = useMemo(
-        () => buildMisconceptionDiagnosisView(history, decks, {}),
-        [history, decks],
+        () => view === 'mistakes' ? buildMisconceptionDiagnosisView(history, decks) : null,
+        [view, history, decks],
       )
       const headerMode = view === 'analytics'
         ? 'analytics'

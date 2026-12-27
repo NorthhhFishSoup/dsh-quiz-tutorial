@@ -589,6 +589,38 @@
       }
     }
 
+    // Tie previews to the data they describe. A late clipboard promise must
+    // never replace a newer copy result or resurrect a discarded preview.
+    function useLearningCopy(data, decks, language, period) {
+      const [entry, setEntry] = useState(null)
+      const current = entry && entry.data === data && entry.decks === decks
+        && entry.language === language && entry.period === period ? entry : null
+      useEffect(() => {
+        if (entry && !current) setEntry(previous => previous === entry ? null : previous)
+      }, [entry, current])
+
+      function copy(text, id) {
+        if (typeof text !== 'string' || !text) return
+        const pending = { data, decks, language, period, id, text, ok: null }
+        setEntry(pending)
+        learningWriteClipboard(text, ok => {
+          setEntry(previous => previous === pending ? { ...pending, ok } : previous)
+        })
+      }
+
+      function copyRequest(target) {
+        if (!target || !target.id || learningDiagnosisSupportingCount(target) <= 0) return
+        if (typeof buildVariantGenerationRequest !== 'function') return
+        copy(buildVariantGenerationRequest([target], {
+          language,
+          targetIds: [target.id],
+          includeSourceRefs: true,
+        }), target.id)
+      }
+
+      return { current, copy, copyRequest, reset: () => setEntry(null) }
+    }
+
     function learningTopicRow(row, t) {
       const subject = learningTextOr(row.subject, t('analytics.untaggedSubject'))
       const topic = learningTextOr(row.topic, t('analytics.untaggedTopic'))
@@ -686,10 +718,15 @@
       const [topicSort, setTopicSort] = useState('weakness')
       const [topicLimit, setTopicLimit] = useState(20)
       const [historyLimit, setHistoryLimit] = useState(30)
-      const [copyStatus, setCopyStatus] = useState(null)
-      const [summaryMarkdown, setSummaryMarkdown] = useState('')
       const [clearStatus, setClearStatus] = useState(null)
-      const [requestState, setRequestState] = useState(null)
+      const language = learningLanguage(t)
+      const summaryCopy = useLearningCopy(attempts, decks, language, period)
+      const requestCopy = useLearningCopy(attempts, decks, language, period)
+
+      function resetCopies() {
+        summaryCopy.reset()
+        requestCopy.reset()
+      }
 
       useEffect(() => {
         setTopicLimit(20)
@@ -731,6 +768,7 @@
       function settleClear(result) {
         if (result !== null && typeof result === 'object' && result.cancelled === true) return
         if (result !== null && typeof result === 'object' && result.ok === true) {
+          resetCopies()
           setClearStatus({ ok: true })
           return
         }
@@ -749,29 +787,7 @@
           period,
           periodLabel,
         })
-        const text = typeof markdown === 'string' ? markdown : ''
-        setSummaryMarkdown(text)
-        learningWriteClipboard(text, (ok) => setCopyStatus(ok ? 'ok' : 'error'))
-      }
-
-      function handleCopyRequest(target) {
-        if (target === null || typeof target !== 'object') return
-        if (learningDiagnosisSupportingCount(target) <= 0) return
-        if (typeof buildVariantGenerationRequest !== 'function') return
-        let markdown = ''
-        try {
-          markdown = buildVariantGenerationRequest([target], {
-            language: learningLanguage(t),
-            targetIds: typeof target.id === 'string' && target.id !== '' ? [target.id] : [],
-            includeSourceRefs: true,
-          })
-        } catch (error) {
-          markdown = ''
-        }
-        const text = typeof markdown === 'string' ? markdown : ''
-        const id = typeof target.id === 'string' ? target.id : ''
-        setRequestState({ id, text, ok: null })
-        learningWriteClipboard(text, (ok) => setRequestState({ id, text, ok }))
+        summaryCopy.copy(markdown)
       }
 
       function handleClear() {
@@ -824,7 +840,10 @@
           type: 'button',
           className: `dshq-filter${period === key ? ' is-active' : ''}`,
           'aria-pressed': period === key,
-          onClick: () => setPeriod(key),
+          onClick: () => {
+            if (key !== period) resetCopies()
+            setPeriod(key)
+          },
         }, t(`analytics.period.${key}`))))
 
       const emptyState = h('div', { className: 'dshq-empty' },
@@ -893,7 +912,7 @@
           ? misconceptionEmpty
           : h('div', { className: 'dshq-learning-list' },
             diagnosisTargets.map((target, index) => learningDiagnosisTargetRow(
-              target, index, safeDecks, t, onOpenQuestion, handleCopyRequest, requestState))))
+              target, index, safeDecks, t, onOpenQuestion, requestCopy.copyRequest, requestCopy.current))))
         : (misconceptions.length === 0
           ? misconceptionEmpty
           : h('div', { className: 'dshq-learning-list' },
@@ -950,14 +969,14 @@
             disabled: !hasStoredData,
             onClick: handleClear,
           }, t('analytics.clearHistory', { n: attemptCount }))),
-        copyStatus === 'ok'
+        summaryCopy.current?.ok === true
           ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' }, t('analytics.copyDone'))
           : null,
-        copyStatus === 'error'
+        summaryCopy.current?.ok === false
           ? h('p', { className: 'dshq-learning-status is-error', role: 'alert' }, t('analytics.copyFailed'))
           : null,
-        copyStatus === 'error'
-          ? h('pre', { className: 'dshq-summary-preview', tabIndex: 0, readOnly: true }, summaryMarkdown)
+        summaryCopy.current?.ok === false
+          ? h('pre', { className: 'dshq-summary-preview', tabIndex: 0, readOnly: true }, summaryCopy.current.text)
           : null,
         clearStatus !== null && clearStatus.ok === true
           ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' }, t('analytics.cleared'))
