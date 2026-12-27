@@ -405,3 +405,7 @@ flowchart LR
 ### Teaching options
 
 The [teaching policy](policy.md) consumes a read-only projection of the curriculum and source-specific evidence. It ranks feasible steps with deterministic rules. The page refreshes the catalogue and validates the decision before launch. Its optional, bounded decision log is independent of scoring. The log never becomes an input to the student model.
+
+### Guided experiments
+
+The [Lab module](guided-labs.md) selects a versioned descriptor by explicit skill mapping. The curriculum and teaching policy use the same mapping. The TLB engine is a pure trace generator. Lab inputs and self-reports never enter the event stores. The coding exercise displays static source and a command without an execution bridge.

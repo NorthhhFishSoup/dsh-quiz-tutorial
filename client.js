@@ -71,6 +71,291 @@ const HISTORY_BACKUP_KEY = 'dsh-quiz:history:v1:backup'
 const HISTORY_MAX_ATTEMPTS = 2000
 const HISTORY_MAX_BYTES = 512 * 1024
 
+const guidedZh = {
+  'guided.about': '实验说明与依据',
+  'guided.pages': '页号、页内偏移和页框',
+  'guided.js': 'JavaScript 数组和函数',
+  'guided.temporary': '切换实验或离开页面将清除本次输入。实验不写入作答历史。',
+  'guided.prerequisites': '预备知识',
+  'guided.topic': '知识点',
+  'guided.replacement.tab': '页置换',
+  'guided.replacement.title': 'FIFO 与 LRU 页置换',
+  'guided.replacement.first': '先检查页是否已经在内存中。',
+  'guided.replacement.second': '区分到达时间和最近访问时间。',
+  'guided.replacement.reference': '逐步比较两个算法的缺页次数与淘汰页。',
+  'guided.replacement.source': '内置固定页框模拟，初始为空。',
+  'guided.tlb.tab': '地址转换',
+  'guided.tlb.title': '页表与 TLB 地址转换',
+  'guided.tlb.goal': '先预测命中次数，再观察每个虚拟地址如何转换，以及缓存何时淘汰旧条目。',
+  'guided.tlb.question': '为什么 TLB 未命中不一定会发生缺页？结合一次访问解释。',
+  'guided.tlb.reference': '8 位虚拟地址，高 4 位是页号，低 4 位是偏移。每次从空缓存开始。',
+  'guided.tlb.first': '先找出页号和页内偏移。',
+  'guided.tlb.second': '先查缓存，未命中才查页表。缺页不会把新条目写入缓存。',
+  'guided.tlb.source': '教学用只读页表，全相联缓存按 LRU 替换。',
+  'guided.coding.tab': '编程练习',
+  'guided.coding.title': '实现页表地址转换',
+  'guided.coding.goal': '实现 translate(address, table)，返回物理地址，页面未驻留时返回 null。',
+  'guided.coding.question': '请解释如何保留页内偏移，并区分页框 0 和未驻留页。',
+  'guided.coding.reference': '示例测试仅覆盖部分输入。请在个人环境自行运行。',
+  'guided.coding.source': '内置编程练习。测试结果由你自报，工作台不会运行代码。',
+}
+
+const guidedEn = {
+  'guided.about': 'Task and reference',
+  'guided.pages': 'Pages, offsets and frames',
+  'guided.js': 'JavaScript arrays and functions',
+  'guided.temporary': 'Switching labs or leaving clears your inputs. Lab activity stays out of Quiz history.',
+  'guided.prerequisites': 'Prerequisites',
+  'guided.topic': 'Topics',
+  'guided.replacement.tab': 'Replacement',
+  'guided.replacement.title': 'FIFO and LRU replacement',
+  'guided.replacement.first': 'Check whether the page is resident.',
+  'guided.replacement.second': 'Compare arrival and last use.',
+  'guided.replacement.reference': 'Compare fault counts and evictions after each step.',
+  'guided.replacement.source': 'Built-in simulation with initially empty frames.',
+  'guided.tlb.tab': 'Translation',
+  'guided.tlb.title': 'Page tables and TLBs',
+  'guided.tlb.goal': 'Predict the hit count, then trace each address translation and eviction.',
+  'guided.tlb.question': 'Why can a TLB miss occur without a page fault? Use one access as an example.',
+  'guided.tlb.reference': 'The upper four bits of an 8-bit address select the page. The lower four are the offset. Each run starts cold.',
+  'guided.tlb.first': 'Identify the virtual page and offset.',
+  'guided.tlb.second': 'Look in the TLB before the page table. Faults never fill the cache.',
+  'guided.tlb.source': 'Teaching model with a read-only page table and fully associative LRU cache.',
+  'guided.coding.tab': 'Coding',
+  'guided.coding.title': 'Implement address translation',
+  'guided.coding.goal': 'Implement translate(address, table). Return a physical address or null for a nonresident page.',
+  'guided.coding.question': 'How do you preserve the offset and distinguish frame zero from a nonresident page?',
+  'guided.coding.reference': 'Run the sample tests in your own environment. They cover a subset of inputs.',
+  'guided.coding.source': 'Built-in coding exercise. Results are self-reported. The workspace never runs code.',
+}
+
+const guidedStyles = `
+.dsht-guided > header { gap: 10px; }
+.dsht-guided > header h1 { font-size: clamp(22px, 3vw, 30px); letter-spacing: -.03em; margin: 0; line-height: 1.3; }
+.dsht-guided > header small, .dsht-guided > header details { color: var(--teacher-muted); font-size: 13px; }
+.dsht-guided > header summary { color: var(--teacher-accent); cursor: pointer; width: fit-content; }
+.dsht-guided > header details p { margin: 6px 0; }
+.dsht-guided > header nav { margin-block: 6px; }
+`
+
+const tlbZh = {
+  'tlb.rules': '8 位虚拟地址，页大小 16 B。高 4 位为虚拟页号，低 4 位为偏移量。TLB 初始为空，按 LRU 置换。缺页时只报告，不调页。',
+  'tlb.privacy': '预测、解释和变式作答仅在本页临时保留。离开后清除，不计入测验或掌握度。',
+  'tlb.setup': '预测与运行',
+  'tlb.addresses': '虚拟地址（十进制）',
+  'tlb.capacity': 'TLB 容量',
+  'tlb.invalid': '请输入 1 至 24 个 0–255 的整数，用空格或逗号分隔。',
+  'tlb.prediction': '预计命中次数',
+  'tlb.range': '请输入 0 到 {max} 之间的整数。',
+  'tlb.edit': '修改地址或容量会清除本轮作答。',
+  'tlb.next': '单步',
+  'tlb.back': '上一步',
+  'tlb.run': '运行到底',
+  'tlb.reset': '重置本轮',
+  'tlb.trace': '地址转换',
+  'tlb.ready': '输入预测后，单步查看每次访问。',
+  'tlb.hit': 'TLB 命中',
+  'tlb.miss': 'TLB 未命中，页已驻留',
+  'tlb.fault': '缺页',
+  'tlb.hitDetail': '从 TLB 直接取页帧号，刷新使用顺序。',
+  'tlb.missDetail': '查页表得到页帧号，并填入 TLB。',
+  'tlb.faultDetail': 'TLB 未命中。页表标记未驻留，无物理地址，TLB 保持不变。',
+  'tlb.evicted': '淘汰虚拟页 {vpn}。',
+  'tlb.physical': '物理地址',
+  'tlb.offset': '偏移',
+  'tlb.table': '页表',
+  'tlb.legend': 'VPN → PFN，横线代表未驻留',
+  'tlb.order': '最久未用 → 最近使用',
+  'tlb.empty': '空位',
+  'tlb.hint': '提示 {n}',
+  'tlb.match': '预测正确',
+  'tlb.mismatch': '预测有偏差',
+  'tlb.comparison': '预测命中 {predicted} 次。实际命中 {hits} 次，未命中 {misses} 次，其中缺页 {faults} 次。',
+  'tlb.explain': '解释观察结果',
+  'tlb.challenge': '换个地址验证',
+  'tlb.check': '变式验证',
+  'tlb.variant': '从空的 2 项 TLB 开始，依次访问 16 和 64。现在访问 {address}，会发生什么？使用上方同一页表。',
+  'tlb.action': '查找结果',
+  'tlb.select': '请选择',
+  'tlb.verify': '核对结果',
+  'tlb.correct': '作答与模拟结果一致',
+  'tlb.incorrect': '请对照模拟结果复查',
+  'tlb.model': '模拟结果',
+}
+
+const tlbEn = {
+  'tlb.rules': 'An 8-bit virtual address has a 4-bit page number and a 4-bit offset. Each page holds 16 B. The TLB starts empty and uses LRU. A fault does not load the page.',
+  'tlb.privacy': 'Predictions, explanations and checks stay on this page until you leave. They never affect Quiz scores or mastery.',
+  'tlb.setup': 'Predict and run',
+  'tlb.addresses': 'Virtual addresses (decimal)',
+  'tlb.capacity': 'TLB entries',
+  'tlb.invalid': 'Enter 1 to 24 integers from 0 to 255, separated by spaces or commas.',
+  'tlb.prediction': 'Predicted hits',
+  'tlb.range': 'Enter an integer from 0 to {max}.',
+  'tlb.edit': 'Changing the addresses or capacity clears this run.',
+  'tlb.next': 'Step',
+  'tlb.back': 'Back',
+  'tlb.run': 'Run to end',
+  'tlb.reset': 'Reset run',
+  'tlb.trace': 'Address translation',
+  'tlb.ready': 'Predict the hit count, then step through the trace.',
+  'tlb.hit': 'TLB hit',
+  'tlb.miss': 'TLB miss, page resident',
+  'tlb.fault': 'Page fault',
+  'tlb.hitDetail': 'Read the frame from the TLB and refresh its recency.',
+  'tlb.missDetail': 'Read the frame from the page table and insert the mapping into the TLB.',
+  'tlb.faultDetail': 'The TLB missed and the page is absent. There is no physical address. The TLB stays unchanged.',
+  'tlb.evicted': 'Evicted virtual page {vpn}.',
+  'tlb.physical': 'Physical address',
+  'tlb.offset': 'Offset',
+  'tlb.table': 'Page table',
+  'tlb.legend': 'VPN → PFN, dash for an absent page',
+  'tlb.order': 'Least → most recently used',
+  'tlb.empty': 'Empty',
+  'tlb.hint': 'Hint {n}',
+  'tlb.match': 'Prediction matched',
+  'tlb.mismatch': 'Prediction differed',
+  'tlb.comparison': 'Predicted {predicted} hits. Observed {hits} hits and {misses} misses, including {faults} page faults.',
+  'tlb.explain': 'Explain your observation',
+  'tlb.challenge': 'Try another address',
+  'tlb.check': 'Check your understanding',
+  'tlb.variant': 'Start with an empty two-entry TLB. Access 16 and then 64. What happens on access to {address}? Use the same page table above.',
+  'tlb.action': 'Lookup result',
+  'tlb.select': 'Choose',
+  'tlb.verify': 'Check answer',
+  'tlb.correct': 'Your answer matches',
+  'tlb.incorrect': 'Compare with the simulation',
+  'tlb.model': 'Simulation',
+}
+
+const tlbStyles = `
+.dsht-tlb { container: tlb / inline-size; width: 100%; max-width: 1080px; margin-inline: auto; }
+.dsht-tlb, .dsht-tlb .tlb-work, .dsht-tlb .tlb-panel, .dsht-tlb .tlb-live, .dsht-tlb .tlb-event {
+  display: grid; min-width: 0; grid-template-columns: minmax(0,1fr); align-content: start; gap: 14px;
+}
+.dsht-tlb :is(h2,h3,p) { margin: 0; }
+.dsht-tlb h2 { font-size: 21px; letter-spacing: -.025em; margin-bottom: 6px; }
+.dsht-tlb h3 { display: flex; align-items: baseline; gap: 10px; font-size: 16px; }
+.dsht-tlb h3 span { font-size: 12px; color: var(--teacher-accent); font-variant-numeric: tabular-nums; }
+.dsht-tlb small { font-size: 13px; color: var(--teacher-muted); }
+.dsht-tlb .tlb-work { grid-template-columns: minmax(0,1.4fr) minmax(0,1fr); align-items: start; }
+.dsht-tlb .tlb-work > section { grid-column: 1; }
+.dsht-tlb .tlb-work > aside { grid-area: 1 / 2 / span 3; gap: 8px; }
+.dsht-tlb .tlb-panel {
+  padding: clamp(14px,2cqi,22px); border-radius: 16px; border: 1px solid var(--teacher-line);
+  background: var(--dsw-alias-bg-layer-1);
+}
+.dsht-tlb .tlb-inputs { display: grid; grid-template-columns: minmax(0,2fr) repeat(2,minmax(0,1fr)); align-items: end; gap: 12px; }
+.dsht-tlb .tlb-field { display: grid; min-width: 0; max-width: 100%; gap: 6px; font-size: 13px; }
+.dsht-tlb :is(input,select,textarea) {
+  width: 100%; min-width: 0; max-width: 100%; font: inherit; color: inherit; border-radius: 9px;
+  border: 1px solid var(--teacher-line); background: var(--dsw-alias-bg-base); padding: 9px; resize: vertical;
+}
+.dsht-tlb select:focus-visible { outline: 2px solid var(--teacher-accent); outline-offset: 3px; }
+.dsht-tlb :is(button,summary) { min-height: 36px; }
+.dsht-tlb summary { cursor: pointer; font-weight: 500; color: var(--teacher-accent); padding-block: 7px; }
+.dsht-tlb :is([role=alert],[data-result=incorrect] strong) { color: var(--dsw-alias-state-error-primary); }
+.dsht-tlb .tlb-stream { display: flex; flex-wrap: wrap; gap: 6px; }
+.dsht-tlb .tlb-event { gap: 6px; }
+.dsht-tlb .tlb-slots, .dsht-tlb .tlb-bits {
+  display: grid; gap: 6px; grid-template-columns: repeat(auto-fit,minmax(min(76px,100%),1fr));
+  font-variant-numeric: tabular-nums;
+}
+.dsht-tlb .tlb-slots { margin-bottom: 10px; }
+.dsht-tlb .tlb-bits > div, .dsht-tlb .tlb-slot, .dsht-tlb .tlb-stream span {
+  border-radius: 8px; padding: 8px 5px; text-align: center; background: var(--dsw-alias-bg-base); font-size: 13px;
+}
+.dsht-tlb .tlb-stream span { min-width: 36px; padding: 6px; }
+.dsht-tlb .tlb-bits strong { display: block; font-size: 19px; }
+.dsht-tlb .tlb-stream [aria-current=step], .dsht-tlb .tlb-slot.is-current {
+  background: var(--teacher-tint); color: var(--teacher-accent); box-shadow: inset 0 0 0 1px currentColor; font-weight: 600;
+}
+.dsht-tlb [data-result], .dsht-tlb .tlb-event code {
+  background: var(--teacher-tint); padding: 12px; border-radius: 10px; font-size: 14px;
+}
+.dsht-tlb .tlb-event code, .dsht-tlb [data-result=correct] strong { color: var(--teacher-accent); }
+@container tlb (max-width: 720px) {
+  .dsht-tlb .tlb-work { grid-template-columns: minmax(0,1fr); }
+  .dsht-tlb .tlb-work > aside { grid-area: auto; }
+  .dsht-tlb .tlb-inputs { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .dsht-tlb .tlb-inputs label:first-child { grid-column: 1 / -1; }
+}
+`
+
+const codingZh = {
+  'coding.title': '编程练习',
+  'coding.contract': '输入是 0–255 的虚拟地址，每页 16 字节。页表有 16 项，每项为页框号 0–15 或 null。只用函数参数计算，保持页表不变。',
+  'coding.setup': '在自己的空目录中创建下面两个文件。补全 TODO，检查文件内容，再用 Node.js 22 或更高版本手动运行测试。',
+  'coding.local': '请只填写测试结果和简短解释，无需粘贴代码或日志。',
+  'coding.command': '本地测试命令',
+  'coding.copy': '复制',
+  'coding.copied': '已复制',
+  'coding.manual': '请选中文本手动复制',
+  'coding.help': '分步提示',
+  'coding.hint': '查看下一条提示',
+  'coding.hint1': '把地址拆成两部分。固定页大小为 16 字节，哪些低位表示页内偏移？',
+  'coding.hint2': '用页号查页表。页框号 0 也有效，只有严格等于 null 才表示缺页。',
+  'coding.hint3': '把页框号换算成物理页的起始地址，再加上原来的偏移。用 15 和 16 检查跨页边界。',
+  'coding.result': '本地测试结果',
+  'coding.choose': '请选择',
+  'coding.pass': '全部通过',
+  'coding.fail': '有测试失败',
+  'coding.blocked': '暂时无法运行',
+  'coding.submit': '提交自评',
+  'coding.reset': '重置练习',
+  'coding.privacy': '自评仅在本页临时显示，离开即清除。不会写入答题历史或掌握度。',
+  'coding.self': '学生自报，未经独立核验',
+  'coding.next.pass': '再设计一个边界例子，先手算预期结果，再在本地测试。',
+  'coding.next.fail': '先找出第一个不同的结果，分别检查页号、页框号和偏移。',
+  'coding.next.blocked': '检查 Node.js 版本、文件名和当前目录，也可以先手算一个例子。',
+}
+
+const codingEn = {
+  'coding.title': 'Programming practice',
+  'coding.contract': 'Virtual addresses range from 0 to 255. Each page holds 16 bytes. The 16 table entries are frame numbers from 0 to 15 or null. Use only the function arguments and leave the table unchanged.',
+  'coding.setup': 'Create both files in a new empty directory. Complete the TODOs, review the files, then run the tests yourself with Node.js 22 or later.',
+  'coding.local': 'Enter your result and a brief explanation. Keep code and terminal logs on your machine.',
+  'coding.command': 'Local test command',
+  'coding.copy': 'Copy',
+  'coding.copied': 'Copied',
+  'coding.manual': 'Select the text and copy it manually',
+  'coding.help': 'Hints',
+  'coding.hint': 'Show next hint',
+  'coding.hint1': 'Split the address into two parts. With 16 bytes per page, which low bits represent the offset?',
+  'coding.hint2': 'Look up the page number in the table. Frame 0 is valid. Check for null explicitly.',
+  'coding.hint3': 'Convert the frame number to its starting byte address, then add the original offset. Try 15 and 16 across a page boundary.',
+  'coding.result': 'Local test result',
+  'coding.choose': 'Choose a result',
+  'coding.pass': 'All passed',
+  'coding.fail': 'Some tests failed',
+  'coding.blocked': 'Unable to run',
+  'coding.submit': 'Submit self-report',
+  'coding.reset': 'Reset exercise',
+  'coding.privacy': 'Your report disappears when you leave this page. It never affects Quiz history or mastery estimates.',
+  'coding.self': 'Self-report without independent verification',
+  'coding.next.pass': 'Design another boundary case. Predict the result by hand before testing it locally.',
+  'coding.next.fail': 'Find the first mismatch and check the page number, frame and offset separately.',
+  'coding.next.blocked': 'Check your Node.js version, filenames and working directory, or trace an example by hand.',
+}
+
+const codingStyles = `
+.dsht-coding header, .dsht-coding [data-coding=report] {
+  display: grid; gap: 8px; padding: clamp(12px, 2vw, 20px);
+  background: linear-gradient(110deg, var(--teacher-tint), transparent), var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--teacher-line); border-inline-start: 4px solid var(--teacher-accent); border-radius: 14px;
+}
+.dsht-coding .dsht-stack { align-content: start; min-width: 0; }
+.dsht-coding pre { user-select: text; font: 13px/1.65 ui-monospace, Consolas, monospace; }
+.dsht-coding pre code { font: inherit; }
+.dsht-coding :is(textarea, select) { width: 100%; padding: 9px 12px; background: var(--dsw-alias-bg-base); border: 1px solid var(--teacher-line); }
+.dsht-coding select { max-width: 340px; }
+.dsht-coding textarea { resize: vertical; min-height: 80px; }
+.dsht-coding ol { margin: 0; padding-inline-start: 22px; }
+.dsht-coding li + li { margin-top: 8px; }
+.dsht-coding li::marker, .dsht-coding small[role=status] { color: var(--teacher-accent); }
+.dsht-coding [data-coding=report] p { white-space: pre-wrap; }
+`
+
 const teacherNotesZh = {
   'source.title': '课程原文',
   'source.material': '材料',
@@ -598,6 +883,7 @@ const curriculumZh = {
   'curriculum.edit': '编辑目标',
   'curriculum.title': '目标描述',
   'curriculum.topic': '知识点 ID',
+  'curriculum.labTopic': '请选择末段为 fifo、lru、tlb 的知识点，或使用 os.translate、vm.translate。',
   'curriculum.activity': '学习方式',
   'curriculum.material': '关联材料',
   'curriculum.none': '无',
@@ -674,6 +960,7 @@ const curriculumEn = {
   'curriculum.edit': 'Edit goal',
   'curriculum.title': 'Goal description',
   'curriculum.topic': 'Knowledge ID',
+  'curriculum.labTopic': 'Use a topic ending in fifo, lru or tlb, or choose os.translate or vm.translate.',
   'curriculum.activity': 'Activity',
   'curriculum.material': 'Material',
   'curriculum.none': 'None',
@@ -1235,6 +1522,7 @@ const zh = {
   ...tutorialZh,
   ...memoryZh,
   ...curriculumZh,
+  ...guidedZh, ...tlbZh, ...codingZh,
   ...policyZh,
   'teacher.title': 'DSH Teacher',
   'teacher.courses': '我的课程',
@@ -1271,7 +1559,7 @@ const zh = {
   'teacher.lab': '实验',
   'teacher.quizHint': '独立练习、查看解析，回顾错题和复习计划。',
   'teacher.notesHint': '按行查看课程原文，结合题集卡片复习。',
-  'teacher.labHint': '预测并对比 FIFO 和 LRU 的缺页次数。',
+  'teacher.labHint': '探索页置换、地址转换和编程练习。',
   'teacher.progress': '已作答 {done} / {total} 题',
   'teacher.contents': '{decks} 套题集 · {materials} 份资料',
   'teacher.courseDecks': '课程题集',
@@ -1661,6 +1949,7 @@ const en = {
   ...tutorialEn,
   ...memoryEn,
   ...curriculumEn,
+  ...guidedEn, ...tlbEn, ...codingEn,
   ...policyEn,
   'teacher.title': 'DSH Teacher',
   'teacher.courses': 'My courses',
@@ -1697,7 +1986,7 @@ const en = {
   'teacher.lab': 'Lab',
   'teacher.quizHint': 'Practice independently, check solutions and review mistakes.',
   'teacher.notesHint': 'Read course sources line by line alongside review cards.',
-  'teacher.labHint': 'Predict and compare page faults under FIFO and LRU.',
+  'teacher.labHint': 'Explore replacement, address translation and coding.',
   'teacher.progress': 'Answered {done} / {total}',
   'teacher.contents': 'Decks {decks} · Materials {materials}',
   'teacher.courseDecks': 'Course decks',
@@ -3138,6 +3427,7 @@ function injectStyles() {
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-quiz'
   tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles + memoryStyles + curriculumStyles + policyStyles
+    + guidedStyles + tlbStyles + codingStyles
   document.head.appendChild(tag)
   return () => tag.remove()
 }
@@ -9962,6 +10252,83 @@ function removeMemoryQuizEvents(course, expectedRaw, storage = getHistoryStorage
   }
 }
 
+// Catalogue metadata only. Experiments never register executable actions or storage.
+const LAB_IDS = ['replacement', 'tlb', 'coding']
+
+function labForTopic(knowledgeId) {
+  if (typeof knowledgeId !== 'string') return null
+  const suffix = knowledgeId.split(/[._-]/).at(-1)
+  if (suffix === 'fifo' || suffix === 'lru') return 'replacement'
+  if (suffix === 'tlb') return 'tlb'
+  if (['os.translate', 'vm.translate'].includes(knowledgeId)) return 'coding'
+  return null
+}
+
+function labDescriptor(id, courseId, skill, t) {
+  if (!LAB_IDS.includes(id)) return null
+  const topics = { replacement: ['fifo', 'lru'], tlb: ['tlb'], coding: ['os.translate'] }
+  const key = field => t('guided.' + id + '.' + field)
+  const limits = {
+    replacement: { frames: [1, 6], page: [0, 99], accesses: [1, 32] },
+    tlb: { addresses: [0, 255], capacity: [1, 4], accesses: [1, 24], pageSize: 16 },
+    coding: { address: [0, 255], frames: [0, 15], pages: 16, pageSize: 16 },
+  }
+  return {
+    id, version: 1, courseId: courseId ?? null, title: key('title'),
+    knowledgeIds: labForTopic(skill) === id ? [skill] : topics[id],
+    goal: id === 'replacement' ? t('lab.goal') : key('goal'),
+    prerequisites: [t('guided.pages'), ...(id === 'coding' ? [t('guided.js')] : [])],
+    limits: limits[id],
+    steps: id === 'coding' ? ['implement', 'test', 'explain']
+      : ['predict', 'step', 'compare', ...(id === 'tlb' ? ['explain', 'verify'] : [])],
+    question: id === 'replacement' ? t('lab.predict') : key('question'),
+    reference: key('reference'), hints: id === 'coding' ? [1, 2, 3].map(n => t('coding.hint' + n)) : [key('first'), key('second')], source: key('source'),
+  }
+}
+
+// One address space, 8-bit addresses and 16-byte pages. Only a null
+// mapping denotes a nonresident page. Neither the table nor the trace
+// simulates a fault handler, so a repeat fault remains a fault.
+function parseTlbAddresses(text) {
+  if (typeof text !== 'string') return null
+  const parts = text.trim().split(/\s*[,，]\s*|\s+/, 25)
+  if (parts.length > 24 || parts.some(part => !/^[0-9]{1,3}$/.test(part))) return null
+  const addresses = parts.map(Number)
+  return addresses.every(value => value <= 255) ? addresses : null
+}
+
+function tlbTrace(addresses, capacity, table) {
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 4
+    || !Array.isArray(addresses) || !addresses.length || addresses.length > 24
+    || !Array.isArray(table) || table.length !== 16) return null
+  for (const address of addresses) {
+    if (!Number.isInteger(address) || address < 0 || address > 255) return null
+  }
+  for (const pfn of table) {
+    if (pfn !== null && (!Number.isInteger(pfn) || pfn < 0 || pfn > 15)) return null
+  }
+
+  // Fully associative, least recently used first. Every step owns a
+  // separate snapshot so stepping backwards cannot disturb another frame.
+  const entries = []
+  return addresses.map(address => {
+    const vpn = Math.floor(address / 16)
+    const offset = address % 16
+    const index = entries.findIndex(row => row.vpn === vpn)
+    const pfn = index < 0 ? table[vpn] : entries[index].pfn
+    let evicted = null
+    let action = 'fault'
+    if (pfn !== null) {
+      action = index < 0 ? 'miss' : 'hit'
+      if (index >= 0) entries.splice(index, 1)
+      if (entries.length === capacity) evicted = entries.shift().vpn
+      entries.push({ vpn, pfn })
+    }
+    const physical = pfn === null ? null : pfn * 16 + offset
+    return { address, vpn, offset, pfn, physical, action, evicted, tlb: entries.map(row => ({ ...row })) }
+  })
+}
+
 // Learner-owned plans. Activity state never writes evidence. The caller checks
 // approved relations against the current course graph before submitting them.
 const CURRICULUM_MAX_OBJECTIVES = 24
@@ -10263,9 +10630,11 @@ function buildDailyCurriculum({ course, decks, plan, memory, history, progress, 
   function task(objective, id, activity, reason, issues, nextKnowledgeId = id) {
     const target = targetFor(id)
     const independent = activity === 'quiz' || activity === 'review'
+    if (activity === 'lab' && !labForTopic(id)) issues.add('topic')
+    else issues.delete('topic')
     if (!target) issues.add('practice')
     if (!quiz && scope.length) issues.add('history')
-    const available = known.has(id) && !issues.has('material') && (!independent || !!target)
+    const available = known.has(id) && !issues.has('topic') && !issues.has('material') && (!independent || !!target)
     return {
       objective, nextKnowledgeId, activity, reason, target, available, issues: [...issues],
       completion: independent ? 'independent' : activity, minutes: CURRICULUM_MINUTES[activity],
@@ -10441,7 +10810,7 @@ function decideTeaching({ course, decks, plan, history, progress, tutorial, now,
     const prerequisite = item.reason === 'prerequisite' && !['paused', 'skipped'].includes(objective.state)
     const knowledgeId = prerequisite ? item.nextKnowledgeId : objective.knowledgeId
     const skill = skills.get(knowledgeId)
-    const exclusions = item.issues.filter(issue => !['practice', 'history'].includes(issue))
+    const exclusions = item.issues.filter(issue => !['practice', 'history', 'topic'].includes(issue))
     const state = prerequisite ? excluded.get(knowledgeId) : objective.state
     if (['skipped', 'paused'].includes(state)) exclusions.push(state)
     let target = item.target
@@ -10464,7 +10833,7 @@ function decideTeaching({ course, decks, plan, history, progress, tutorial, now,
     if (state === 'done' && (!independent || !prerequisite && action !== 'review')) exclusions.push('completed')
     if (independent && !target) exclusions.push('practice')
     if ((independent || prerequisite) && item.issues.includes('history')) exclusions.push('history')
-    if (action === 'experiment' && !/(^|[._-])(fifo|lru)$/.test(knowledgeId)) exclusions.push('topic')
+    if (action === 'experiment' && !labForTopic(knowledgeId)) exclusions.push('topic')
     if (tutorialTask && !independent && (blockedLesson || lesson && !session)) exclusions.push('session')
     if (session?.status === 'paused' && !exclusions.includes('paused')) exclusions.push('paused')
     if (!allowed.includes(action)) exclusions.push('permission')
@@ -14311,7 +14680,7 @@ function MermaidDiagram({ code, t }) {
       return trace
     }
 
-    function LabPage({ t }) {
+    function PageReplacementLab({ t }) {
       const [text, setText] = useState('1 2 3 1 4 1 2 5 1 2 3 4 5')
       const [capacity, setCapacity] = useState(3)
       const [prediction, setPrediction] = useState('')
@@ -14338,8 +14707,7 @@ function MermaidDiagram({ code, t }) {
           h('p', { className: 'dsht-help' }, t('lab.' + policy.toLowerCase())))
       }
       const disabled = !sequence || !prediction || complete
-      return h('main', { className: 'dsht-workspace dsht-stack' },
-        h('h2', null, t('lab.title')),
+      return h('section', { className: 'dsht-stack' },
         h('p', null, t('lab.goal')),
         h('section', { className: 'dsht-stack dsht-surface' },
           h('div', { className: 'dsht-work-controls' },
@@ -14376,6 +14744,277 @@ function MermaidDiagram({ code, t }) {
             h('strong', null, t(prediction === outcome ? 'lab.correct' : 'lab.rethink')),
             h('p', null, t('lab.result', { fifo: fifo.faults, lru: lru.faults }))) : null) : null,
         h('p', { className: 'dsht-help' }, t('lab.practice')))
+    }
+
+    // Only component state holds the learner's answers. Rewind changes the
+    // cursor, never the original prediction or a submitted verification.
+    const TLB_PAGE_TABLE = [6, 0, 9, null, 11, 2, 8, 7, 14, null, 5, 1, 4, 3, 13, 12]
+
+    function TlbPage({ t, task }) {
+      const tr = (id, params) => t('tlb.' + id, params)
+      const [addresses, setAddresses] = useState('3 21 12 50 37 18')
+      const [capacity, setCapacity] = useState(2)
+      const [prediction, setPrediction] = useState('')
+      const [started, setStarted] = useState(false)
+      const [step, setStep] = useState(0)
+      const [explanation, setExplanation] = useState('')
+      const [challenge, setChallenge] = useState(false)
+      const [action, setAction] = useState('')
+      const [physical, setPhysical] = useState('')
+      const [checked, setChecked] = useState(false)
+
+      const input = parseTlbAddresses(addresses)
+      const trace = input && tlbTrace(input, capacity, TLB_PAGE_TABLE)
+      const complete = trace && step === trace.length
+      const current = trace?.[step - 1]
+      const integer = (value, max) => /^\d{1,3}$/.test(value) && Number(value) <= max
+      const validPrediction = trace && integer(prediction, trace.length)
+      const locked = !validPrediction || complete
+      const button = (id, onClick, disabled = false, primary = false) =>
+        h('button', { type: 'button', 'data-tlb': id, onClick, disabled,
+          className: primary ? 'dsht-primary' : '' }, tr(id))
+      const label = (id, field) => h('label', { className: 'tlb-field' }, tr(id), field)
+      const heading = (number, title) => h('h3', null, h('span', null, number), tr(title))
+      const actions = (...children) => h('div', { className: 'dsht-actions' }, ...children)
+      const equation = row => row.physical === null ? tr('faultDetail')
+        : row.pfn + ' × 16 + ' + row.offset + ' = ' + row.physical
+
+      function reset() {
+        setPrediction('')
+        setStarted(false)
+        setStep(0)
+        setExplanation('')
+        setChallenge(false)
+        setAction('')
+        setPhysical('')
+        setChecked(false)
+      }
+      function advance(to) {
+        setStarted(true)
+        setStep(to)
+      }
+      function setup() {
+        return h('section', { className: 'tlb-panel' }, heading('01', 'setup'),
+          h('div', { className: 'tlb-inputs' },
+            label('addresses', h('input', { name: 'addresses', value: addresses, maxLength: 128,
+              'aria-invalid': !trace, onChange: event => { reset(); setAddresses(event.target.value) } })),
+            label('capacity', h('select', { name: 'capacity', value: capacity,
+              onChange: event => { reset(); setCapacity(Number(event.target.value)) } },
+            [1, 2, 3, 4].map(n => h('option', { key: n, value: n }, n)))),
+            label('prediction', h('input', { name: 'prediction', inputMode: 'numeric', maxLength: 3,
+              value: prediction, disabled: started || !trace, placeholder: trace ? '0–' + trace.length : '',
+              'aria-invalid': !!prediction && !validPrediction, onChange: e => setPrediction(e.target.value) }))),
+          !trace ? h('p', { role: 'alert' }, tr('invalid')) :
+            prediction && !validPrediction ? h('p', { role: 'alert' }, tr('range', { max: trace.length })) : null,
+          actions(button('back', () => setStep(step - 1), !step),
+            button('next', () => advance(step + 1), locked, true),
+            button('run', () => advance(trace.length), locked),
+            button('reset', reset)),
+          h('small', null, tr('edit')))
+      }
+      function mapSlot(vpn, pfn, active, key) {
+        return h('span', { key, className: active ? 'tlb-slot is-current' : 'tlb-slot' },
+          vpn == null ? tr('empty') : vpn + ' → ' + (pfn ?? '–'))
+      }
+      function mapView() {
+        const cache = current?.tlb || []
+        return h('aside', { className: 'tlb-panel' },
+          h('h3', null, 'TLB'), h('small', null, tr('order')),
+          h('div', { className: 'tlb-slots' }, Array.from({ length: capacity }, (_, i) => {
+            const row = cache[i]
+            return mapSlot(row?.vpn, row?.pfn, !!row && row.vpn === current.vpn, i)
+          })),
+          h('h3', null, tr('table')), h('small', null, tr('legend')),
+          h('div', { className: 'tlb-slots' }, TLB_PAGE_TABLE.map((pfn, vpn) =>
+            mapSlot(vpn, pfn, current?.action !== 'hit' && current?.vpn === vpn, vpn))),
+          task.hints.map((hint, i) => h('details', { key: i },
+            h('summary', null, tr('hint', { n: i + 1 })), h('p', null, hint))))
+      }
+      function traceView() {
+        const cell = (name, value) => h('div', null, h('small', null, name), h('strong', null, value ?? '–'))
+        return h('section', { className: 'tlb-panel', 'data-tlb': 'trace',
+          'data-action': current?.action, 'data-physical': current?.physical },
+          h('div', { className: 'dsht-heading' }, heading('02', 'trace'), h('small', null, step, ' / ', trace.length)),
+          h('div', { className: 'tlb-stream' }, input.map((address, i) =>
+            h('span', { key: i, 'aria-current': i === step - 1 ? 'step' : undefined }, address))),
+          h('div', { className: 'tlb-live', role: 'status' },
+            h('div', { className: 'tlb-bits' }, cell('VA', current?.address), cell('VPN', current?.vpn),
+              cell(tr('offset'), current?.offset), cell('PFN', current?.pfn), cell('PA', current?.physical)),
+            current ? h('div', { className: 'tlb-event' },
+              h('strong', null, tr(current.action)),
+              h('p', null, tr(current.action + 'Detail'),
+                current.evicted === null ? null : ' ' + tr('evicted', { vpn: current.evicted })),
+              current.physical === null ? null : h('code', null, tr('physical'), ' · ', equation(current)))
+              : h('p', null, tr('ready'))))
+      }
+      function reflection() {
+        const hits = trace.filter(row => row.action === 'hit').length
+        const faults = trace.filter(row => row.action === 'fault').length
+        const matched = Number(prediction) === hits
+        return h('section', { className: 'tlb-panel' }, heading('03', 'explain'),
+          h('div', { role: 'status', 'data-tlb': 'comparison', 'data-result': matched ? 'correct' : 'incorrect' },
+            h('strong', null, tr(matched ? 'match' : 'mismatch')),
+            h('p', null, tr('comparison', { predicted: prediction, hits, faults, misses: trace.length - hits }))),
+          h('label', { className: 'tlb-field' }, task.question,
+            h('textarea', { name: 'explanation', value: explanation, rows: 3, maxLength: 800,
+              readOnly: challenge, onChange: e => setExplanation(e.target.value) })),
+          challenge ? null : actions(button('challenge', () => setChallenge(true), !explanation.trim(), true)))
+      }
+      function variant() {
+        // A stride coprime to 256 visits every address. At most 24 can
+        // have appeared in the original trace, so a fresh address exists.
+        let address = 69
+        while (input.includes(address)) address = (address + 17) % 256
+        const expected = tlbTrace([16, 64, address], 2, TLB_PAGE_TABLE)[2]
+        const needsAddress = action === 'hit' || action === 'miss'
+        const valid = action === 'fault' || (needsAddress && integer(physical, 255))
+        const correct = expected.action === action && (!needsAddress || Number(physical) === expected.physical)
+        return h('section', { className: 'tlb-panel', 'data-tlb': 'variant', 'data-address': address },
+          heading('04', 'check'),
+          h('p', null, tr('variant', { address })),
+          actions(label('action', h('select', { name: 'action', value: action, disabled: checked,
+            onChange: e => { setPhysical(''); setAction(e.target.value) } },
+          ['', 'hit', 'miss', 'fault'].map(key => h('option', { key, value: key }, tr(key || 'select'))))),
+          needsAddress ? label('physical', h('input', { name: 'physical', value: physical,
+            inputMode: 'numeric', maxLength: 3, disabled: checked, placeholder: '0–255',
+            'aria-invalid': !!physical && !valid, onChange: e => setPhysical(e.target.value) })) : null),
+          needsAddress && physical && !valid ? h('p', { role: 'alert' }, tr('range', { max: 255 })) : null,
+          actions(button('verify', () => setChecked(true), checked || !valid, true)),
+          checked ? h('div', { role: 'status', 'data-tlb': 'feedback', 'data-result': correct ? 'correct' : 'incorrect' },
+            h('strong', null, tr(correct ? 'correct' : 'incorrect')),
+            h('p', null, tr('model'), ' · ', tr(expected.action), ' · ', equation(expected))) : null)
+      }
+      return h('section', { className: 'dsht-controls dsht-tlb' },
+        h('header', null, h('h2', null, task.goal), h('p', null, tr('rules')), h('small', null, tr('privacy'))),
+        setup(),
+        h('div', { className: 'tlb-work' }, trace ? traceView() : null, mapView(),
+          complete ? reflection() : null, complete && challenge ? variant() : null),
+        h('small', null, task.source))
+    }
+
+    // Only these fixed snippets can reach the clipboard. The learner runs
+    // them in their own environment and submits a self-report, never code.
+    const codingFiles = {
+      starter: [
+        'export function translate(address, table) {',
+        '  // TODO: find the page and offset',
+        '  // TODO: check for a page fault',
+        '  // TODO: return the physical address',
+        "  throw new Error('TODO')",
+        '}',
+      ].join('\n'),
+      tests: [
+        "import test from 'node:test'",
+        "import assert from 'node:assert/strict'",
+        "import { translate } from './translate.mjs'",
+        '',
+        'const table = [4,0,null,9,3,8,12,5,6,7,10,11,13,14,1,15]',
+        'const examples = [[0,64],[15,79],[16,0],[31,15],[32,null],[255,255]]',
+        'Object.freeze(table)',
+        'for (const [address, expected] of examples) {',
+        "  test('VA ' + address, () => {",
+        '    assert.equal(translate(address, table), expected)',
+        '  })',
+        '}',
+      ].join('\n'),
+      command: 'node --test translate.test.mjs',
+    }
+
+    function CodingPage({ t, task }) {
+      const tr = key => t('coding.' + key)
+      const results = ['pass', 'fail', 'blocked']
+      const [outcome, setOutcome] = useState('')
+      const [explanation, setExplanation] = useState('')
+      const [submitted, setSubmitted] = useState(false)
+      const [level, setLevel] = useState(0)
+      const [feedback, setFeedback] = useState(null)
+      const copyId = useRef(0)
+      const valid = results.includes(outcome) && explanation.trim().length > 0 && explanation.length <= 360
+
+      async function copy(id) {
+        const request = ++copyId.current
+        setFeedback(null)
+        try {
+          await navigator.clipboard.writeText(codingFiles[id])
+          if (request === copyId.current) setFeedback({ id, key: 'copied' })
+        } catch {
+          if (request === copyId.current) setFeedback({ id, key: 'manual' })
+        }
+      }
+      function reset() {
+        copyId.current++
+        setFeedback(null)
+        setOutcome('')
+        setExplanation('')
+        setLevel(0)
+        setSubmitted(false)
+      }
+      function snippet(id, title) {
+        return h('section', { className: 'dsht-stack dsht-surface' },
+          h('div', { className: 'dsht-heading' },
+            h('h3', null, title),
+            h('button', { type: 'button', 'data-coding': id, 'aria-label': tr('copy') + ' ' + title,
+              onClick: () => copy(id) }, tr('copy'))),
+          h('pre', { tabIndex: 0 }, h('code', null, codingFiles[id])),
+          feedback?.id === id ? h('small', { role: 'status' }, tr(feedback.key)) : null)
+      }
+      return h('section', { className: 'dsht-controls dsht-stack dsht-coding' },
+        h('header', null, h('div', { className: 'dsht-kicker' }, tr('title'), ' · Node.js'),
+          h('h2', null, task.goal),
+          h('p', null, tr('contract')),
+          h('p', { className: 'dsht-help' }, task.source)),
+        h('p', null, tr('setup')),
+        h('div', { className: 'dsht-policies' },
+          h('div', { className: 'dsht-stack' }, snippet('starter', 'translate.mjs'), snippet('command', tr('command'))),
+          snippet('tests', 'translate.test.mjs')),
+        h('section', { className: 'dsht-stack dsht-surface' },
+          h('div', { className: 'dsht-heading' },
+            h('h3', null, tr('help'), ' · ', level, '/3'),
+            h('button', { type: 'button', 'data-coding': 'hint', disabled: level >= 3,
+              onClick: () => setLevel(level + 1) }, tr('hint'))),
+          level ? h('ol', { 'aria-live': 'polite' },
+            [1, 2, 3].slice(0, level).map(n => h('li', { key: n }, tr('hint' + n)))) : null),
+        h('form', { className: 'dsht-stack dsht-surface', autoComplete: 'off',
+          onSubmit: event => { event.preventDefault(); if (valid) setSubmitted(true) } },
+          h('label', { className: 'dsht-field' }, tr('result'),
+            h('select', { name: 'outcome', value: outcome, required: true,
+              onChange: e => { setSubmitted(false); setOutcome(e.target.value) } },
+              h('option', { value: '' }, tr('choose')),
+              results.map(value => h('option', { key: value, value }, tr(value))))),
+          h('label', { className: 'dsht-field' }, task.question,
+            h('textarea', { name: 'explanation', value: explanation, maxLength: 360, required: true, rows: 3,
+              onChange: e => { setSubmitted(false); setExplanation(e.target.value) } })),
+          h('small', { className: 'dsht-help' }, tr('local'), ' ', tr('privacy')),
+          h('div', { className: 'dsht-actions' },
+            h('button', { type: 'submit', className: 'dsht-primary', disabled: !valid || submitted }, tr('submit')),
+            h('button', { type: 'button', 'data-coding': 'reset', onClick: reset }, tr('reset'))),
+          submitted ? h('div', { role: 'status', 'data-coding': 'report' },
+            h('strong', null, tr('self'), ' · ', tr(outcome)),
+            h('p', null, explanation.trim()),
+            h('p', { className: 'dsht-help' }, tr('next.' + outcome))) : null))
+    }
+
+function LabPage({ t, course, objective }) {
+      const skill = objective?.knowledgeId
+      const [choice, setChoice] = useState(labForTopic(skill) || 'replacement')
+      const task = labDescriptor(choice, course?.id, skill, t)
+      const Panel = { replacement: PageReplacementLab, tlb: TlbPage, coding: CodingPage }[choice]
+      const key = JSON.stringify([task.courseId, objective?.id, choice])
+      return h('main', { className: 'dsht-workspace dsht-stack dsht-guided' },
+        h('header', { className: 'dsht-stack dsht-controls' },
+          h('small', null, course?.title || t('teacher.lab'), objective && labForTopic(skill) === choice ? ' · ' + objective.title : ''),
+          h('h1', null, task.title),
+          h('nav', { className: 'dsht-actions', 'aria-label': t('teacher.lab') },
+            LAB_IDS.map(id => h('button', { type: 'button', key: id, 'data-lab': id,
+              'aria-current': choice === id ? 'page' : undefined, onClick: () => setChoice(id) },
+              t('guided.' + id + '.tab')))),
+          h('small', null, t('guided.temporary')),
+          h('details', { key },
+            h('summary', null, t('guided.about'), ' · ', task.id, ' v', task.version),
+            h('p', null, t('guided.prerequisites'), ' · ', task.prerequisites.join(' / ')),
+            h('p', null, t('guided.topic'), ' · ', task.knowledgeIds.join(', ')),
+            h('p', null, task.reference), h('p', null, task.source))),
+        h(Panel, { t, task, key }))
     }
 
 // Only the user can move a session forward. Loading, previewing a
@@ -15075,7 +15714,7 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
         const evidence = skills.get(skill)
         const prerequisite = reason === 'prerequisite' && skill !== knowledgeId
         const name = prerequisite ? skill : title
-        const issueLabels = { conflict: 'graphConflict', material: 'materialIssue' }
+        const issueLabels = { topic: 'labTopic', conflict: 'graphConflict', material: 'materialIssue' }
         const start = button('start', () => launch(row, scheduled), !row.available || !!editor, scheduled,
           tr('start') + ' · ' + activityLabel(activity))
         return h('article', { className: 'plan-task', key: id, 'data-skill': skill },
@@ -15089,7 +15728,7 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
           issues.length ? h('p', { className: 'plan-issues' },
             issues.map(issue => tr(issueLabels[issue] || issue)).join(' · ')) : null,
           scheduled ? start : actions(start, row.canTestOut && !['quiz','review'].includes(activity)
-            ? button('test', () => launch(row, false, true), !!editor || !row.available) : null,
+            ? button('test', () => launch(row, false, true), !!editor || row.issues.some(key => ['material', 'unknown'].includes(key))) : null,
           label('state', select('state', state, CURRICULUM_STATES.map(key => option(key, tr(key))),
             event => save('state', { id, state: event.target.value })))),
           !scheduled ? actions(button('edit', () => setEditor(objective), !!editor),

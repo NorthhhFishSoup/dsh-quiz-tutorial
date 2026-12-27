@@ -83,9 +83,11 @@ function buildDailyCurriculum({ course, decks, plan, memory, history, progress, 
   function task(objective, id, activity, reason, issues, nextKnowledgeId = id) {
     const target = targetFor(id)
     const independent = activity === 'quiz' || activity === 'review'
+    if (activity === 'lab' && !labForTopic(id)) issues.add('topic')
+    else issues.delete('topic')
     if (!target) issues.add('practice')
     if (!quiz && scope.length) issues.add('history')
-    const available = known.has(id) && !issues.has('material') && (!independent || !!target)
+    const available = known.has(id) && !issues.has('topic') && !issues.has('material') && (!independent || !!target)
     return {
       objective, nextKnowledgeId, activity, reason, target, available, issues: [...issues],
       completion: independent ? 'independent' : activity, minutes: CURRICULUM_MINUTES[activity],

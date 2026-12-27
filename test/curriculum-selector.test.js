@@ -233,3 +233,13 @@ test('due reviews preserve the manual lesson and fall back if no new question ex
   assert.equal(withReview.daily[0].target.questionId, 'new')
   assert.deepEqual(select([{ ...goal, state: 'done' }], input).daily, [])
 })
+
+test('an unsupported lab never suppresses a prerequisite or due review', () => {
+  const gap = select([objective('mutex', 'lab')])
+  assert.equal(gap.items[0].available, false)
+  assert.equal(gap.daily[0].nextKnowledgeId, 'read')
+  const review = select([objective('due', 'lab')], { history: history(due) })
+  assert.equal(review.items[0].available, false)
+  assert.equal(review.daily[0].activity, 'review')
+  assert.ok(!review.daily[0].issues.includes('topic'))
+})

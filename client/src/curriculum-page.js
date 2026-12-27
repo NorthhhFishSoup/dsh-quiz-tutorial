@@ -183,7 +183,7 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
         const evidence = skills.get(skill)
         const prerequisite = reason === 'prerequisite' && skill !== knowledgeId
         const name = prerequisite ? skill : title
-        const issueLabels = { conflict: 'graphConflict', material: 'materialIssue' }
+        const issueLabels = { topic: 'labTopic', conflict: 'graphConflict', material: 'materialIssue' }
         const start = button('start', () => launch(row, scheduled), !row.available || !!editor, scheduled,
           tr('start') + ' · ' + activityLabel(activity))
         return h('article', { className: 'plan-task', key: id, 'data-skill': skill },
@@ -197,7 +197,7 @@ function CurriculumPage({ t, course, decks, onLaunch }) {
           issues.length ? h('p', { className: 'plan-issues' },
             issues.map(issue => tr(issueLabels[issue] || issue)).join(' · ')) : null,
           scheduled ? start : actions(start, row.canTestOut && !['quiz','review'].includes(activity)
-            ? button('test', () => launch(row, false, true), !!editor || !row.available) : null,
+            ? button('test', () => launch(row, false, true), !!editor || row.issues.some(key => ['material', 'unknown'].includes(key))) : null,
           label('state', select('state', state, CURRICULUM_STATES.map(key => option(key, tr(key))),
             event => save('state', { id, state: event.target.value })))),
           !scheduled ? actions(button('edit', () => setEditor(objective), !!editor),

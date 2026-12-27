@@ -100,7 +100,7 @@ function decideTeaching({ course, decks, plan, history, progress, tutorial, now,
     const prerequisite = item.reason === 'prerequisite' && !['paused', 'skipped'].includes(objective.state)
     const knowledgeId = prerequisite ? item.nextKnowledgeId : objective.knowledgeId
     const skill = skills.get(knowledgeId)
-    const exclusions = item.issues.filter(issue => !['practice', 'history'].includes(issue))
+    const exclusions = item.issues.filter(issue => !['practice', 'history', 'topic'].includes(issue))
     const state = prerequisite ? excluded.get(knowledgeId) : objective.state
     if (['skipped', 'paused'].includes(state)) exclusions.push(state)
     let target = item.target
@@ -123,7 +123,7 @@ function decideTeaching({ course, decks, plan, history, progress, tutorial, now,
     if (state === 'done' && (!independent || !prerequisite && action !== 'review')) exclusions.push('completed')
     if (independent && !target) exclusions.push('practice')
     if ((independent || prerequisite) && item.issues.includes('history')) exclusions.push('history')
-    if (action === 'experiment' && !/(^|[._-])(fifo|lru)$/.test(knowledgeId)) exclusions.push('topic')
+    if (action === 'experiment' && !labForTopic(knowledgeId)) exclusions.push('topic')
     if (tutorialTask && !independent && (blockedLesson || lesson && !session)) exclusions.push('session')
     if (session?.status === 'paused' && !exclusions.includes('paused')) exclusions.push('paused')
     if (!allowed.includes(action)) exclusions.push('permission')

@@ -113,7 +113,11 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     const node = component(page(), 'PolicyPage')
     return render(node.type, node.props)
   }
-  return { t, calls, memory, page, form, click, tutorial, record, planner, policy }
+  function lab() {
+    const node = component(page(), 'LabPage')
+    return render(node.type, node.props)
+  }
+  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -451,4 +455,24 @@ test('a change to the goal while waiting on a log lock cancels launch', async ()
   release()
   await settle()
   assert.ok(textContent(policy()).includes(t('policy.stale')))
+})
+
+test('switching experiments never relabels a different lab as the original goal', async () => {
+  const data = fixture()
+  data.decks[0].questions[0].knowledgeIds = ['os.tlb']
+  const plan = { schemaVersion: 1, courseId: 'os', revision: 1, updatedAt: 1, minutes: 30,
+    objectives: [{ id: 'a', knowledgeId: 'os.tlb', title: 'Predict hits', state: 'pending',
+      materialId: null, activity: 'lab' }], relations: [], undo: null }
+  const initial = { [ACTIVE]: 'os', 'dsh-teacher:curriculum:v1': JSON.stringify({ schemaVersion: 1, plans: [plan] }) }
+  const { lab, click, policy, t } = mount({ initial, respond: () => data })
+  await settle()
+  click('teacher.policy')
+  action(policy(), t('policy.open')).props.onClick()
+  await settle()
+  for (const [id, panel] of [['tlb', 'TlbPage'], ['coding', 'CodingPage'], ['replacement', 'PageReplacementLab'],
+    ['tlb', 'TlbPage']]) {
+    action(lab(), t('guided.' + id + '.tab')).props.onClick()
+    assert.equal(component(lab(), panel).props.task.courseId, 'os')
+    assert.equal(textContent(lab()).includes('Predict hits'), id === 'tlb')
+  }
 })
