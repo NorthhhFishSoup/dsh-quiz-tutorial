@@ -24,28 +24,29 @@ function tutorialPrerequisites(decks, topicId, student) {
   return { prerequisites: [...ids].slice(0, 3), issue: null }
 }
 
-function tutorialContext(decks, course, topicId, retained, progress, now) {
-  const empty = { target: null, prerequisites: [], issue: 'unknown', evidence: { attempts: 0, due: 0 } }
-  if (!tutorialCourseKey(course?.id) || !Array.isArray(course.deckIds) || !tutorialIds([topicId], 1)
+// One replay and one ranking pass for all curriculum goals. Single-topic
+// Tutorial and Quiz revalidation use exactly the same exposure filters.
+function tutorialQuizContext(decks, course, retained, progress, now) {
+  if (!tutorialCourseKey(course?.id) || !Array.isArray(course.deckIds)
     || !Array.isArray(decks) || !tutorialTime(now) || !Array.isArray(retained?.attempts)
     || !Array.isArray(retained.events) || ![undefined, 'ok', 'empty'].includes(retained.status)
-    || retained.invalidQuizEvents || retained.dropped) return empty
+    || retained.invalidQuizEvents || retained.dropped) return null
   const allowed = new Set(course.deckIds)
   const scope = decks.filter(deck => typeof deck?.id === 'string' && HISTORY_DECK_ID_PATTERN.test(deck.id)
     && allowed.has(deck.id) && (deck.courseId === undefined || deck.courseId === course.id)
     && Array.isArray(deck.questions))
   const ids = new Set(scope.map(deck => deck.id))
-  if (!scope.length || ids.size !== scope.length) return empty
+  if (!scope.length || ids.size !== scope.length) return null
   const answers = progress?.answers
-  if ([progress, answers, progress?.mistakes].some(value => value != null && !historyObject(value))) return empty
+  if ([progress, answers, progress?.mistakes].some(value => value != null && !historyObject(value))) return null
   for (const deck of scope) {
-    if (answers && Object.hasOwn(answers, deck.id) && !historyObject(answers[deck.id])) return empty
+    if (answers && Object.hasOwn(answers, deck.id) && !historyObject(answers[deck.id])) return null
     // The Quiz entry point resolves by ID. A duplicate could open a different
     // question than the one whose verification metadata was just inspected.
     const seen = new Set()
     for (const q of deck.questions) {
       if (typeof q?.id !== 'string' || !q.id || q.id !== q.id.trim() || q.id.length > 64
-        || HISTORY_AUTHORING_CONTROL_CHARS.test(q.id) || seen.has(q.id)) return empty
+        || HISTORY_AUTHORING_CONTROL_CHARS.test(q.id) || seen.has(q.id)) return null
       seen.add(q.id)
     }
   }
@@ -53,14 +54,7 @@ function tutorialContext(decks, course, topicId, retained, progress, now) {
   // Replay before filtering. An earlier multi-topic item can expose the
   // family of a later single-topic item and invalidate independent credit.
   const { exposures, student, unresolvedIds } = buildQuizStudyContext(courseAttempts, now)
-  if (student.counts.invalid) return empty
-  const matches = item => Array.isArray(item?.knowledgeIds)
-    && item.knowledgeIds.length === 1 && item.knowledgeIds[0] === topicId
-  const row = student.rows.find(item => item.knowledgeId === topicId)
-  const evidence = {
-    attempts: exposures.filter(item => item.submittedAt <= now && matches(item)).length,
-    due: ['due', 'overdue'].includes(row?.status) ? 1 : 0,
-  }
+  if (student.counts.invalid) return null
 
   const excludedKeys = new Set()
   for (const key of Object.keys(progress?.mistakes ?? {})) {
@@ -78,15 +72,31 @@ function tutorialContext(decks, course, topicId, retained, progress, now) {
     const questions = deck.questions.filter(q => {
       if (excludedKeys.has(JSON.stringify([deck.id, q.id]))
         || storedQuizAnswer(answers, deck.id, q.id) !== undefined) return true
-      return matches(q) && (quizNovelVariant(q.variant?.type)
+      return Array.isArray(q.knowledgeIds) && q.knowledgeIds.length === 1 && (quizNovelVariant(q.variant?.type)
         || (tutorialIds(q.verificationTargets, 20) && q.verificationTargets.length > 0))
     })
     return { id: deck.id, questions }
   })
-  const [item] = rankIndependentQuestions({
+  const ranked = rankIndependentQuestions({
     decks: candidates, attempts: exposures, answers, student, unresolvedIds, excludedKeys,
   })
-  const target = item ? { deckId: item.deckId, questionId: item.questionId } : null
+  const targets = new Map(ranked.map(({ knowledgeId, deckId, questionId }) => [knowledgeId, { deckId, questionId }]))
+  return { scope, student, exposures, targets }
+}
+
+function tutorialContext(decks, course, topicId, retained, progress, now) {
+  const empty = { target: null, prerequisites: [], issue: 'unknown', evidence: { attempts: 0, due: 0 } }
+  if (!tutorialIds([topicId], 1)) return empty
+  const quiz = tutorialQuizContext(decks, course, retained, progress, now)
+  if (!quiz) return empty
+  const { scope, student, exposures, targets } = quiz
+  const row = student.rows.find(item => item.knowledgeId === topicId)
+  const evidence = {
+    attempts: exposures.filter(item => item.submittedAt <= now
+      && item.knowledgeIds.length === 1 && item.knowledgeIds[0] === topicId).length,
+    due: ['due', 'overdue'].includes(row?.status) ? 1 : 0,
+  }
+  const target = targets.get(topicId) ?? null
   return { target, evidence, ...tutorialPrerequisites(scope, topicId, student) }
 }
 

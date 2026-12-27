@@ -1,6 +1,6 @@
 // Only the user can move a session forward. Loading, previewing a
     // proposal and returning from Quiz are all read-only operations.
-    function TutorialPage({ t, course, decks }) {
+    function TutorialPage({ t, course, decks, objective }) {
       const tr = (key, args) => t('tutorial.' + key, args)
       const [session, setSession] = useState(null)
       const [saved, setSaved] = useState(false)
@@ -14,7 +14,7 @@
       const [preview, setPreview] = useState('')
       const [notice, setNotice] = useState(null)
       const [quiz, setQuiz] = useState(null)
-      const [materialId, setMaterial] = useState('')
+      const [materialId, setMaterial] = useState(objective?.materialId || '')
       const [context, setContext] = useState(null)
       const pending = useRef(false)
       const alive = useRef(false)
@@ -185,9 +185,9 @@
         const materials = course.materials || []
         return h('form', { onSubmit: start, className: 'tut-card' },
           h('h1', null, tr('goal')),
-          h('input', { name: 'goal', disabled: busy, 'aria-label': tr('goal'), required: true, maxLength: 240,
+          h('input', { name: 'goal', defaultValue: objective?.title, disabled: busy, 'aria-label': tr('goal'), required: true, maxLength: 240,
             placeholder: tr('placeholder') }),
-          label(tr('topic'), h('input', { name: 'topic', disabled: busy, list: 'tut-skills', maxLength: 80 })),
+          label(tr('topic'), h('input', { name: 'topic', defaultValue: objective?.knowledgeId, disabled: busy, list: 'tut-skills', maxLength: 80 })),
           h('datalist', { id: 'tut-skills' }, skills.map(id => h('option', { key: id, value: id }))),
           materials.length ? label(t('source.material'), h('select', { name: 'materialId', disabled: busy, value: materialId,
             onChange: e => setMaterial(e.target.value) }, h('option', { value: '' }, tr('none')),

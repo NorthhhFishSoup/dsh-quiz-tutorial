@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { deepFreeze, loadClient, makeAttempt, NOW, sampleDeck, sampleQuestion } from './learning-helpers.mjs'
 
-const { callJson: call, memory } = loadClient()
+const { callJson: call, call: raw, memory } = loadClient()
 const course = { id: 'os', deckIds: ['deck-a'] }
 const question = (id, extra = {}) => sampleQuestion({ id, knowledgeIds: ['mutex'], ...extra })
 const novel = question('z', { variant: { type: 'transfer' } })
@@ -16,6 +16,22 @@ const start = call('startTutorial', {
 }, NOW).session
 const step = type => call('advanceTutorial', start, { type, revision: 1 }, NOW).session
 const attempt = (overrides = {}) => makeAttempt({ knowledgeIds: ['mutex'], ...overrides })
+
+test('one course replay supplies the same independent targets as single-topic verification', () => {
+  const both = { ...deck, questions: [...deck.questions,
+    question('b', { knowledgeIds: ['atomic'], verificationTargets: ['gap'] }),
+    question('c', { knowledgeIds: ['mutex', 'atomic'], variant: { type: 'inverse' } })] }
+  const input = deepFreeze({ attempts: [attempt()], events: [] })
+  const batch = raw('tutorialQuizContext', [both], course, input, null, NOW)
+  assert.equal(batch.targets.size, 2)
+  for (const id of ['atomic', 'mutex']) {
+    const single = call('tutorialContext', [both], course, id, input, null, NOW)
+    assert.deepEqual({ ...batch.targets.get(id) }, single.target)
+  }
+  const saved = { answers: { 'deck-a': { b: 1 } } }
+  assert.equal(raw('tutorialQuizContext', [both], course, input, saved, NOW).targets.has('atomic'), false)
+  assert.equal(raw('tutorialQuizContext', [both, both], course, input, null, NOW), null)
+})
 
 test('course and single-topic evidence isolation, strict variant verification, no solution text', () => {
   const before = { ...memory.stats }

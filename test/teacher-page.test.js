@@ -105,7 +105,11 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     const node = component(page(), 'MemoryPage')
     return render(node.type, node.props)
   }
-  return { t, calls, memory, page, form, click, tutorial, record }
+  function planner() {
+    const node = component(page(), 'CurriculumPage')
+    return render(node.type, node.props)
+  }
+  return { t, calls, memory, page, form, click, tutorial, record, planner }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -118,6 +122,7 @@ test('course navigation preserves legacy answers and history, scopes suggestions
     assert.ok(textContent(home).includes('Linear algebra'))
     assert.ok(textContent(home).includes(t('teacher.progress', { done: 1, total: 2 })))
     assert.ok(!action(home, t('teacher.notes')))
+    assert.ok(!action(home, t('teacher.curriculum')))
     elements(home, 'button').find(item => textContent(item).includes('Operating systems')).props.onClick()
     assert.equal(memory.peek(ACTIVE), 'os')
     assert.equal(hasRawHtmlProp(page()), false)
@@ -131,6 +136,14 @@ test('course navigation preserves legacy answers and history, scopes suggestions
     quiz.props.onBack()
     await settle()
     assert.equal(calls.length, 2)
+    click('teacher.curriculum')
+    const planner = component(page(), 'CurriculumPage')
+    assert.equal(planner.props.course.id, 'os')
+    planner.props.onLaunch('tutorial', { title: 'Mutex', knowledgeId: 'os.mutex', materialId: null })
+    const lesson = component(page(), 'TutorialPage')
+    assert.equal(lesson.props.objective.knowledgeId, 'os.mutex')
+    lesson.props.onBack()
+    assert.ok(component(page(), 'CurriculumPage'))
     click('teacher.memory')
     assert.equal(component(page(), 'MemoryPage').props.course.id, 'os')
     click('teacher.tutorial')
@@ -317,4 +330,55 @@ test('queued Quiz deletion checks course assignment after acquiring the history 
   await settle()
   assert.equal(memory.peek(HISTORY_KEY), raw)
   assert.ok(textContent(record()).includes(t('memory.changedScope')))
+})
+
+test('course plan opens a goal, permits manual progress and undo, and rejects stale course assignments', async () => {
+  for (const language of ['zh', 'en']) {
+    const key = 'dsh-teacher:curriculum:v1'
+    const data = fixture()
+    const { page, planner, click, memory, t } = mount({
+      language, initial: { [ACTIVE]: 'os' }, respond: () => data, globals: { FormData: Map },
+    })
+    await settle()
+    click('teacher.curriculum')
+    planner()
+    await settle()
+    const action = id => elements(planner(), 'button').find(node => node.props['data-plan'] === id)
+    const plan = () => JSON.parse(memory.peek(key)).plans[0]
+    assert.equal(memory.peek(key), null)
+    action('add').props.onClick()
+    const form = elements(planner(), 'form').find(node => node.props.className === 'plan-form')
+    form.props.onSubmit({ preventDefault() {}, currentTarget: [
+      ['title', 'Study paging'], ['topic', 'os.first'], ['material', ''], ['activity', 'tutorial'],
+    ] })
+    await settle()
+    assert.equal(plan().objectives[0].state, 'pending')
+    const state = elements(planner(), 'select').find(node => node.props.name === 'state')
+    state.props.onChange({ target: { value: 'done' } })
+    await settle()
+    assert.equal(plan().objectives[0].state, 'done')
+    action('undo').props.onClick()
+    await settle()
+    assert.equal(plan().objectives[0].state, 'pending')
+    assert.equal(memory.peek(HISTORY_KEY), null)
+    action('start').props.onClick()
+    await settle()
+    const lesson = component(page(), 'TutorialPage')
+    assert.equal(lesson.props.objective.title, 'Study paging')
+    lesson.props.onBack()
+    const session = loadClient().callJson('startTutorial', {
+      sessionId: 'tut-old', courseId: 'os', goal: 'Other goal', topicKnowledgeIds: ['os.first'], materialRefs: [],
+    }, Date.now())
+    const tutorial = { schemaVersion: 1, sessions: [session.session], events: [session.event] }
+    memory.seed('dsh-teacher:tutorial:v1', JSON.stringify(tutorial))
+    action('start').props.onClick()
+    await settle()
+    assert.ok(textContent(planner()).includes(t('curriculum.activeLesson')))
+    memory.unseed('dsh-teacher:tutorial:v1')
+    data.courses[0] = { ...data.courses[0], deckIds: [] }
+    action('start').props.onClick()
+    await settle()
+    assert.ok(textContent(planner()).includes(t('curriculum.stale')))
+    assert.equal(memory.peek(HISTORY_KEY), null)
+  }
 })

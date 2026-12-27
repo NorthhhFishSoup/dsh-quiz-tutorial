@@ -397,3 +397,7 @@ flowchart LR
 - The pure reducer owns transitions. The store replays the full known event chain before replacing one browser value. The request adapter emits allowlisted fields. Model text remains a proposal until the learner acts.
 - Course Quiz loads assignment and content from one catalogue response. Tutorial verification checks the selected question version and replays the full course before testing freshness. No automatic mastery updates are made by Tutorial.
 - Stage 2 adds a [read-only projection](learning-memory.md) over both sources with distinct event identities, deletion semantics and provenance. Policy consumes a point-in-time snapshot. Its decision must not become evidence for that same decision. See the [engineering plan](superpowers/plans/2026-12-27-teacher.md).
+
+## Personalized curriculum (v2.3)
+
+[The curriculum](curriculum.md) keeps a versioned learner plan per course. Its pure selector joins the current catalogue, explicit graph, course-local evidence and a minute budget. Manual goals retain their chosen activity when a due review is added. A shared Quiz ranking pass filters previously exposed variants. Only the learner changes activity state. Launch checks the live catalogue and passes a versioned target to Quiz.

@@ -12,6 +12,8 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
 
 ## DSH Teacher workspace (development branch, unreleased)
 
+Use the [study plan](docs/curriculum.md) to set course goals, a daily time budget, and an editable sequence of activities.
+
 Open [Learning record](docs/learning-memory.md) inside a course to inspect retained evidence, review dates and delayed checks. Your goals and interests are optional and retractable.
 
 Open [Tutorial](docs/tutorial.md) in a course to explore one goal, request hints, review feedback and try a fresh Quiz item. Manually copy a preview to `/skill dsh-teacher`. Session storage is opt-in.
