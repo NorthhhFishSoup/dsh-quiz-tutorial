@@ -65,6 +65,58 @@
         : null)
     }
 
+    /** Optional feedback about a submitted question, separate from grading. */
+    function ItemFeedback({ t, rating, onRate }) {
+      return h('fieldset', { className: 'dshq-feedback' },
+        h('legend', null, t('quality.prompt')),
+        h('div', { className: 'dshq-learning-actions' },
+          ['clear', 'unclear', 'incorrect', 'ambiguous'].map(value => h('button', {
+            key: value, type: 'button', className: 'dshq-button',
+            'aria-pressed': rating === value,
+            onClick: () => { if (value !== rating) onRate(value) },
+          }, t('quality.' + value))),
+          h('button', {
+            type: 'button', className: 'dshq-button', disabled: !rating,
+            onClick: () => onRate('reset'),
+          }, t('quality.reset'))),
+        h('p', { className: 'dshq-learning-section-note' }, t('quality.local')))
+    }
+
+    // Only show the largest repeated count. Revealing the distractor text
+    // or option index here would give away answers on a subsequent retry.
+    function ItemQualityPanel({ t, quality }) {
+      const [page, setPage] = useState(0)
+      const { flaggedCount, ratedCount } = quality
+      const rows = useMemo(() => quality.rows.filter(row => row.attemptCount || row.rating), [quality])
+      const pageSize = 5
+      const pages = Math.ceil(rows.length / pageSize)
+      const current = Math.max(0, Math.min(page, pages - 1))
+      const shown = rows.slice(current * pageSize, (current + 1) * pageSize)
+      return h('details', { className: 'dshq-quality' },
+        h('summary', null, t('quality.title'), ' · ',
+          t('quality.counts', { rated: ratedCount, flagged: flaggedCount })),
+        h('p', { className: 'dshq-learning-section-note' }, t('quality.limits')),
+        rows.length === 0 ? h('p', { className: 'dshq-learning-empty-note' }, t('quality.empty')) :
+          h('ul', null, shown.map(row => h('li', { key: JSON.stringify([row.deckId, row.number]) },
+            h('div', { className: 'dshq-quality-head' },
+              h(MathText, { text: row.deckTitle || row.deckId, t, inline: true }),
+              h('span', null, t('quality.question', { n: row.number })),
+              h('span', { className: 'dshq-tag' }, t('quality.' + (row.rating || 'unrated')))),
+            h('div', null, t('quality.attempts', {
+              total: row.attemptCount, independent: row.independentCount, correct: row.correctCount,
+            })),
+            row.flags.includes('repeated-distractor')
+              ? h('div', { className: 'dshq-quality-repeat' }, t('quality.repeated', {
+                n: Math.max(...row.distractors.map(item => item.count)),
+              })) : null))),
+        pages > 1 ? h('div', { className: 'dshq-learning-more' },
+          h('button', { type: 'button', className: 'dshq-button', disabled: current === 0,
+            onClick: () => setPage(current - 1) }, t('review.prev')),
+          h('span', { role: 'status' }, t('review.page', { n: current + 1, total: pages })),
+          h('button', { type: 'button', className: 'dshq-button', disabled: current + 1 >= pages,
+            onClick: () => setPage(current + 1) }, t('review.more'))) : null)
+    }
+
     /** A non-empty string, or the given fallback. */
     function learningTextOr(value, fallback) {
       return typeof value === 'string' && value.trim() !== '' ? value : fallback
@@ -621,6 +673,46 @@
       return { current, copy, copyRequest, reset: () => setEntry(null) }
     }
 
+    // Rotating a suggestion stays local to this card. It neither replays the
+    // history nor records an attempt. Do not render the target misconception,
+    // question text, choices or answers before practice.
+    function LearningRecommendation({ items, canRequest, onOpenQuestion, t }) {
+      const [index, setIndex] = useState(0)
+      if (!items.length) {
+        return h('p', { className: 'dshq-learning-section-note', role: 'status' },
+          t(canRequest ? 'recommend.request' : 'recommend.manual'))
+      }
+      const item = items[index]
+      const gain = Number.isFinite(item.informationGain)
+        ? t('recommend.gain', { bits: item.informationGain.toFixed(2) })
+        : t('recommend.noGain')
+      return h(React.Fragment, null,
+        h('div', { className: 'dshq-recommend-body', 'aria-live': 'polite', 'aria-atomic': true },
+          h('div', { className: 'dshq-recommend-name' },
+            h(MathText, { text: item.deckTitle || item.deckId, t, inline: true }),
+            h('span', { className: 'dshq-tag' }, t('recommend.question', { n: item.questionIndex + 1 })),
+            h('span', { className: 'dshq-learning-section-note' },
+              t('recommend.position', { n: index + 1, total: items.length }))),
+          h('div', { className: 'dshq-recommend-meta' },
+            item.subject ? h('span', null, item.subject) : null,
+            h('span', null, t('recommend.skill'), ' ', item.knowledgeId),
+            h('span', null, t(item.verificationTarget ? 'recommend.targeted' : 'recommend.general'))),
+          h('p', null, t('recommend.reason.' + item.reason))),
+        h('div', { className: 'dshq-learning-actions' },
+          h('button', {
+            type: 'button', className: 'dshq-button is-primary',
+            disabled: typeof onOpenQuestion !== 'function',
+            onClick: () => onOpenQuestion(item.deckId, item.questionId),
+          }, t('recommend.start')),
+          items.length > 1 ? h('button', {
+            type: 'button', className: 'dshq-button',
+            onClick: () => setIndex(previous => (previous + 1) % items.length),
+          }, t('recommend.another')) : null),
+        h('details', { className: 'dshq-recommend-details' },
+          h('summary', null, t('recommend.details')),
+          h('p', null, gain, ' ', t('recommend.limits'))))
+    }
+
     function learningReviewRow(row, selected, onToggle, t) {
       const id = row.knowledgeId
       const checked = selected.has(id)
@@ -683,7 +775,7 @@
       }
 
       return h('section', { className: 'dshq-learning-section dshq-review' },
-        h('h3', { className: 'dshq-learning-section-title' }, t('review.title')),
+        h('h3', { className: 'dshq-learning-section-title' }, t('review.dashboardTitle')),
         h('p', { className: 'dshq-learning-section-note' }, t('review.limits')),
         h('p', { className: 'dshq-learning-section-note' }, t('review.exclusions', counts)),
         counts.future ? h('p', { className: 'dshq-learning-section-note' },
@@ -830,11 +922,18 @@
      * is pure presentation plus local view state (period, sort, pagination,
      * copy/clear status).  It never touches storage itself.
      */
-    function LearningDashboard({ attempts, decks, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
+    function LearningDashboard({ attempts, decks, answers, excludedKeys, quality, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
       const now = Date.now()
       const safeAttempts = Array.isArray(attempts) ? attempts : []
       const safeDecks = Array.isArray(decks) ? decks : []
       const [period, setPeriod] = useState('all')
+      const subjects = useMemo(() => groupDecks(safeDecks).map(group => group.key), [safeDecks])
+      const [selectedSubject, setSelectedSubject] = useState(null)
+      const recommendationSubject = subjects.length > 1 && subjects.includes(selectedSubject)
+        ? selectedSubject : null
+      useEffect(() => {
+        if (recommendationSubject !== selectedSubject) setSelectedSubject(null)
+      }, [recommendationSubject, selectedSubject])
       const [topicSort, setTopicSort] = useState('weakness')
       const [topicLimit, setTopicLimit] = useState(20)
       const [historyLimit, setHistoryLimit] = useState(30)
@@ -863,8 +962,12 @@
         period,
         topicSort,
         decks: safeDecks,
+        answers,
+        excludedKeys,
+        recommendationSubject,
       })
       useReviewRefresh(view.student.refreshAt)
+      const suggestions = view.recommendations.slice(0, 3)
       const summary = view.summary
       const topics = Array.isArray(view.topics) ? view.topics : []
       const misconceptions = Array.isArray(view.misconceptions) ? view.misconceptions : []
@@ -1115,7 +1218,24 @@
       return h('div', { className: 'dshq-notebook dshq-learning' },
         topbar,
         warnings,
+        h('section', { className: 'dshq-learning-section dshq-recommend' },
+          h('div', { className: 'dshq-learning-section-head' },
+            h('h3', { className: 'dshq-learning-section-title' }, t('recommend.title')),
+            subjects.length > 1 ? h('label', { className: 'dshq-recommend-subject' },
+              t('recommend.subject'),
+              h('select', {
+                // Use indices so an empty subject stays distinct from "all".
+                value: recommendationSubject === null ? '' : String(subjects.indexOf(recommendationSubject)),
+                onChange: event => setSelectedSubject(subjects[event.target.value] ?? null),
+              }, h('option', { value: '' }, t('recommend.all')),
+              subjects.map((subject, i) => h('option', { key: subject, value: String(i) },
+                subject || t('folder.uncategorized'))))) : null),
+          h(LearningRecommendation, {
+            key: JSON.stringify([recommendationSubject, suggestions.map(item => [item.deckId, item.questionId])]),
+            items: suggestions, canRequest: view.student.rows.length > 0, onOpenQuestion, t,
+          })),
         !isEmpty && view.student ? h(LearningReview, { student: view.student, attempts, decks, t }) : null,
+        quality ? h(ItemQualityPanel, { quality, t }) : null,
         periodButtons,
         isEmpty
           ? emptyState

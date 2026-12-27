@@ -1679,7 +1679,7 @@ test('clearLearningHistory removes both keys and handles fallbacks and failures'
   assert.deepEqual(clear(mem), { ok: true })
   assert.equal(mem.data.has(KEY), false)
   assert.equal(mem.data.has(BACKUP_KEY), false)
-  assert.deepEqual(mem.calls.filter((call) => call.op === 'remove').map((call) => call.key), [KEY, BACKUP_KEY])
+  assert.deepEqual(mem.calls.filter((call) => call.op === 'remove').map((call) => call.key), [BACKUP_KEY, KEY])
 
   const removeFails = memoryStorage()
   removeFails.data.set(KEY, 'active')

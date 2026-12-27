@@ -24,6 +24,8 @@
       const [confidence, setConfidence] = useState(null)
       const [historyRead] = useState(() => readHistory())
       const [history, setHistory] = useState(() => (Array.isArray(historyRead?.attempts) ? historyRead.attempts : []))
+      const [historyEvents, setHistoryEvents] = useState(() => historyRead.events ?? [])
+      const [ratingFailure, setRatingFailure] = useState(null)
       const [historyError, setHistoryError] = useState(() => {
         if (historyRead?.status === 'unavailable') return t('analytics.historyUnavailable')
         if (historyRead?.status === 'corrupt') return t('analytics.historyCorrupt')
@@ -153,10 +155,9 @@
         let done = 0
         let total = 0
         for (const deck of group.decks) {
-          const state = answers[deck.id] ?? {}
           for (const item of deck.questions) {
             total += 1
-            if (state[item.id] !== undefined) done += 1
+            if (storedQuizAnswer(answers, deck.id, item.id) !== undefined) done += 1
           }
         }
         return { ...group, done, total }
@@ -191,16 +192,63 @@
           : null)
       const displayIndex = queue ? queue.index : qi
       const displayTotal = queue ? queueItems.length : (currentDeck ? currentDeck.questions.length : 0)
-      const deckAnswers = currentDeck ? (answers[currentDeck.id] ?? {}) : {}
-      const activeAnswers = practiceDeck ? (answers[practiceDeck.id] ?? {}) : {}
-      const picked = question && activeAnswers[question.id] !== undefined ? activeAnswers[question.id] : null
+      const picked = question ? storedQuizAnswer(answers, practiceDeck.id, question.id) ?? null : null
+      // Only hash the entire catalogue on the dashboard. The practice page
+      // needs feedback for at most one visible, answered question.
+      const quality = useMemo(() => {
+        if (view === 'analytics') return buildItemQuality(decks, history, historyEvents)
+        if (view !== 'practice' || picked === null || !question) return null
+        return buildItemQuality([{ ...practiceDeck, questions: [question] }], [], historyEvents)
+      }, [view, decks, practiceDeck, question, picked, history, historyEvents])
+
+      function acceptAppend(appended, feedback = false) {
+        historyRef.current = appended.attempts
+        setHistory(appended.attempts)
+        setHistoryEvents(appended.events)
+        const notices = feedback ? [t('quality.saved')] : []
+        if (appended.migrated) notices.push(t('analytics.historyMigrated'))
+        if (appended.recovered || (!appended.migrated && appended.backup)) {
+          notices.push(t('analytics.historyBackedUp'))
+        }
+        const prunedBy = appended.prunedBy
+        if (prunedBy) {
+          if (prunedBy.count > 0) notices.push(t('analytics.historyPruned', { n: prunedBy.count }))
+          if (prunedBy.bytes > 0) notices.push(t('analytics.historyPrunedBytes', { n: prunedBy.bytes }))
+        } else if (appended.pruned > 0 && !appended.quotaRetry) {
+          notices.push(t('analytics.historyPruned', { n: appended.pruned }))
+        }
+        if (appended.quotaRetry) {
+          // The quota message describes how many events survived, not how
+          // many were dropped (the old code passed the dropped count).
+          notices.push(t('analytics.historyQuota', { n: appended.events.length }))
+        }
+        // Always replace the old notice: a clean append must not keep a
+        // stale prune/corruption warning from an earlier submission.
+        setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
+        if (!feedback) setHistoryError(null)
+        setRatingFailure(null)
+      }
+
+      function rateQuestion(rating) {
+        if (picked === null || !question || !practiceDeck) return
+        const result = appendQualityFeedback({ deck: practiceDeck, question, rating }, { details: true })
+        if (!result.ok) {
+          const saved = t('quality.saved')
+          setHistoryNotice(previous => previous?.startsWith(saved)
+            ? previous.slice(saved.length).trim() || null : previous)
+          setRatingFailure(questionKey)
+          return
+        }
+        acceptAppend(result, true)
+      }
+
       const multi = question ? isMultiAnswer(question) : false
       const questionKey = question && practiceDeck ? `${practiceDeck.id}::${question.id}` : null
       const draftPicks = multi && picked === null && draft.key === questionKey ? draft.picks : []
 
       const deckStats = currentDeck
         ? currentDeck.questions.reduce((stats, item) => {
-          const value = deckAnswers[item.id]
+          const value = storedQuizAnswer(answers, currentDeck.id, item.id)
           if (value !== undefined) {
             stats.answered += 1
             if (isCorrectAnswer(item, value)) stats.correct += 1
@@ -213,7 +261,7 @@
         ? queue.items.reduce((stats, item) => {
           const resolved = resolveQueueItem(decks, item)
           if (!resolved) return stats
-          const value = answers[resolved.deck.id]?.[item.qid]
+          const value = storedQuizAnswer(answers, resolved.deck.id, item.qid)
           if (value === undefined) return stats
           stats.answered += 1
           if (isCorrectAnswer(resolved.question, value)) stats.correct += 1
@@ -297,30 +345,8 @@
           ? appendAttempt(attempt, { details: true })
           : { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
         if (appended.ok) {
-          historyRef.current = appended.attempts
-          setHistory(appended.attempts)
           retryKeysRef.current.delete(questionKey)
-          const notices = []
-          if (appended.migrated) notices.push(t('analytics.historyMigrated'))
-          if (appended.recovered || (!appended.migrated && appended.backup)) {
-            notices.push(t('analytics.historyBackedUp'))
-          }
-          const prunedBy = appended.prunedBy
-          if (prunedBy) {
-            if (prunedBy.count > 0) notices.push(t('analytics.historyPruned', { n: prunedBy.count }))
-            if (prunedBy.bytes > 0) notices.push(t('analytics.historyPrunedBytes', { n: prunedBy.bytes }))
-          } else if (appended.pruned > 0 && !appended.quotaRetry) {
-            notices.push(t('analytics.historyPruned', { n: appended.pruned }))
-          }
-          if (appended.quotaRetry) {
-            // The quota message describes how many attempts survived, not how
-            // many were dropped (the old code passed the dropped count).
-            notices.push(t('analytics.historyQuota', { n: appended.attempts.length }))
-          }
-          // Always replace the old notice: a clean append must not keep a
-          // stale prune/corruption warning from an earlier submission.
-          setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
-          setHistoryError(null)
+          acceptAppend(appended)
         } else {
           // The answer and mistake book still work; just tell the truth about
           // the history write instead of pretending it was persisted.
@@ -333,8 +359,7 @@
           }
         }
         setAnswers((previous) => {
-          const deckState = { ...(previous[deck.id] ?? {}) }
-          deckState[item.id] = stored
+          const deckState = { ...(previous[deck.id] ?? {}), [item.id]: stored }
           return { ...previous, [deck.id]: deckState }
         })
         setMistakes((previous) => {
@@ -565,6 +590,8 @@
         }
         historyRef.current = []
         setHistory([])
+        setHistoryEvents([])
+        setRatingFailure(null)
         setHistoryError(null)
         setHistoryNotice(null)
         return { ok: true }
@@ -625,10 +652,11 @@
           for (const key of [...explanationSeenRef.current]) {
             if (key.startsWith(`${deck.id}::`)) explanationSeenRef.current.delete(key)
           }
-          const purged = purgeDeckHistory(deck.id)
+          const purged = purgeDeckHistory(deck.id, undefined, { details: true })
           if (purged.ok) {
             historyRef.current = purged.attempts
             setHistory(purged.attempts)
+            setHistoryEvents(purged.events)
             const notices = []
             if (purged.migrated) notices.push(t('analytics.historyMigrated'))
             if (purged.recovered || (!purged.migrated && purged.backup)) {
@@ -690,22 +718,26 @@
           if (result.status === 'ok' || result.status === 'empty') {
             historyRef.current = result.attempts
             setHistory(result.attempts)
+            setHistoryEvents(result.events)
             const dropped = (result.dropped ?? 0) + (result.duplicates ?? 0)
             setHistoryNotice(dropped > 0 ? t('analytics.historyPartial', { n: dropped }) : null)
             setHistoryError(null)
           } else if (result.status === 'corrupt') {
             historyRef.current = []
             setHistory([])
+            setHistoryEvents([])
             setHistoryNotice(null)
             setHistoryError(t('analytics.historyCorrupt'))
           } else if (result.status === 'unsupported') {
             historyRef.current = []
             setHistory([])
+            setHistoryEvents([])
             setHistoryNotice(null)
             setHistoryError(t('analytics.historyNewer'))
           } else if (result.status === 'unavailable') {
             historyRef.current = []
             setHistory([])
+            setHistoryEvents([])
             setHistoryNotice(null)
             setHistoryError(t('analytics.historyUnavailable'))
           }
@@ -842,9 +874,28 @@
         || historyError !== null
         || historyNotice !== null
         || hasHistoryData()
+      // Retrying can clear an answer even though its solution is known.
+      const excludedKeys = new Set()
+      if (view === 'analytics') {
+        // A rating is evidence of exposure even after clearing an answer.
+        // It never counts as a graded observation.
+        for (const event of historyEvents) {
+          const rating = qualityFeedbackFromEvent(event)
+          if (rating) excludedKeys.add(JSON.stringify([rating.deckId, rating.questionId]))
+        }
+        for (const keys of [Object.keys(mistakes), submittedRef.current, retryKeysRef.current, explanationSeenRef.current]) {
+          for (const key of keys) {
+            const parts = splitMistakeKey(key)
+            if (parts) excludedKeys.add(JSON.stringify(parts))
+          }
+        }
+      }
       const analyticsMain = h('main', { className: 'dshq-main', ref: mainRef },
         h(LearningDashboard, {
+          quality,
           attempts: history,
+          answers,
+          excludedKeys,
           decks,
           t,
           historyError,
@@ -887,8 +938,7 @@
       }
 
       const renderDeckRow = (deck) => {
-        const state = answers[deck.id] ?? {}
-        const done = deck.questions.reduce((count, item) => (state[item.id] !== undefined ? count + 1 : count), 0)
+        const done = deck.questions.reduce((count, item) => (storedQuizAnswer(answers, deck.id, item.id) !== undefined ? count + 1 : count), 0)
         return h('div', { key: deck.id, className: 'dshq-deck-row' },
           h('button', {
             type: 'button',
@@ -979,10 +1029,10 @@
           return {
             key: mistakeKey(item.deckId, item.qid),
             question: resolved ? resolved.question : null,
-            value: resolved ? answers[resolved.deck.id]?.[item.qid] : undefined,
+            value: resolved ? storedQuizAnswer(answers, resolved.deck.id, item.qid) : undefined,
           }
         })
-        : currentDeck.questions.map((item) => ({ key: item.id, question: item, value: deckAnswers[item.id] }))
+        : currentDeck.questions.map((item) => ({ key: item.id, question: item, value: storedQuizAnswer(answers, currentDeck.id, item.id) }))
 
       const practiceMain = h('main', { className: 'dshq-main', ref: mainRef },
         h('div', { className: 'dshq-main-inner' },
@@ -1054,6 +1104,18 @@
                     disabled: draftPicks.length < 2,
                     onClick: submitPicks,
                   }, t('quiz.submit')))
+                : null,
+              picked !== null
+                ? h(ItemFeedback, { t, rating: quality?.rows[0]?.rating ?? null, onRate: rateQuestion })
+                : null,
+              picked !== null && ratingFailure === questionKey
+                ? h('p', { role: 'alert', className: 'dshq-alert-line' }, t('quality.failed')) : null,
+              picked !== null && !queue
+                ? h('div', { className: 'dshq-submit-row' },
+                  h('button', {
+                    type: 'button', className: 'dshq-button',
+                    onClick: () => setView('analytics'),
+                  }, h(StatsIcon, { size: 14 }), t('recommend.title')))
                 : null,
               allDone
                 ? h('div', { className: 'dshq-summary' },

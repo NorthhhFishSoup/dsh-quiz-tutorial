@@ -1347,8 +1347,11 @@ test('recordAnswer creates one attempt per submission and keeps answer/mistake s
   assert.ok(appendAt > 0 && answersAt > appendAt && mistakesAt > answersAt)
   assert.equal(/if \(!appended\.ok\)[\s\S]{0,200}?return/.test(record), false)
   assert.match(record, /setHistoryError\(/)
-  assert.match(record, /setHistoryNotice\(/)
-  assert.match(record, /historyRef\.current = appended\.attempts/)
+  assert.match(record, /acceptAppend\(appended\)/)
+  const accept = functionBody(sourceOf('client/src/page.js'), 'acceptAppend')
+  assert.match(accept, /setHistoryNotice\(/)
+  assert.match(accept, /historyRef\.current = appended\.attempts/)
+  assert.match(accept, /setHistoryEvents\(appended\.events\)/)
 })
 
 test('copy builds the summary locally and writes only to the clipboard on demand', () => {

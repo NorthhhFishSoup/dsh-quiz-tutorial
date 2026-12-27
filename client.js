@@ -16,6 +16,8 @@
  *   student-model.js weighted Bayesian observation updates and replay
  *   review-scheduler.js elapsed-time review windows
  *   review-request.js local review request formatter
+ *   adaptive-selection.js local next-question ranking
+ *   item-quality.js per-version evidence and feedback
  *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log
@@ -325,10 +327,10 @@ const zh = {
   'analytics.copy': '复制学习总结',
   'analytics.copyDone': '已复制学习总结',
   'analytics.copyFailed': '无法自动复制，请手动复制下方内容。',
-  'analytics.clearHistory': '清空学习记录（{n}）',
+  'analytics.clearHistory': '清空学习记录（作答 {n} 次）',
   'analytics.clearFailed': '无法清空学习记录',
   'analytics.cleared': '学习记录已清空',
-  'analytics.clearConfirm': '只清空本机的学习记录；不会删除题集、当前作答或错题本。确定继续吗？',
+  'analytics.clearConfirm': '将清空本机学习记录，包括作答历史和题目评价。题集、当前作答和错题本仍会保留。确定继续吗？',
   'analytics.correct': '正确',
   'analytics.wrong': '错误',
   'analytics.mode.practice': '练习',
@@ -341,7 +343,46 @@ const zh = {
   'analytics.asideExplain': '每次提交都会记入本机学习记录；首次作答、重做与错题重练分开统计。',
   'analytics.asideAllTime': '以下指标按全部本地历史计算。',
   'analytics.privacyNote': '学习记录只保存在当前浏览器，不上传、不同步、不做遥测。',
-  'review.title': '知识状态与复习',
+  'quality.prompt': '这道题怎么样？（可选）',
+  'quality.clear': '表述清楚',
+  'quality.unclear': '题意不清',
+  'quality.incorrect': '答案可能有误',
+  'quality.ambiguous': '存在歧义',
+  'quality.reset': '撤销评价',
+  'quality.local': '评价仅保存在本机，针对当前版本，不改变判分。',
+  'quality.failed': '评价未能保存，请检查浏览器存储后重试。',
+  'quality.saved': '评价已在本机更新。',
+  'quality.title': '题目质量复盘',
+  'quality.counts': '已评价 {rated} 题，建议复查 {flagged} 题',
+  'quality.limits': '仅统计当前题目版本在本机保留的全部记录。负面评价或反复误选提示可以复查，不能证明题目有问题，也不能代表其他人的难度。',
+  'quality.empty': '暂无可复盘的记录。答题后可以评价题目。',
+  'quality.question': '第 {n} 题',
+  'quality.unrated': '未评价',
+  'quality.attempts': '作答 {total} 次，独立首答 {independent} 次，其中答对 {correct} 次。',
+  'quality.repeated': '同一错误选项误选了 {n} 次（含重做）。',
+  'recommend.title': '推荐下一题',
+  'recommend.subject': '推荐学科',
+  'recommend.all': '全部学科',
+  'recommend.position': '候选 {n} / {total}',
+  'recommend.question': '第 {n} 题',
+  'recommend.skill': '知识点',
+  'recommend.targeted': '针对潜在误区',
+  'recommend.general': '常规知识验证',
+  'recommend.reason.failure': '上次独立作答有误，换一道题看看是否能独立解决。',
+  'recommend.reason.overdue': '这个知识点已过复习窗口，适合现在回顾。',
+  'recommend.reason.due': '现在是这个知识点的复习时间。',
+  'recommend.reason.diagnostic': '独立证据不足，试试这道单知识点题。',
+  'recommend.reason.new': '尚无这个知识点的练习记录，可以从这里开始。',
+  'recommend.reason.upcoming': '还未到复习时间，可提前练习，也可以等到复习时再做。',
+  'recommend.start': '开始练习',
+  'recommend.another': '换一道',
+  'recommend.details': '如何选出这道题？',
+  'recommend.gain': '预计信息增益约 {bits} 比特，表示作答可能减少多少模型不确定性。',
+  'recommend.noGain': '当前没有足够证据估计信息增益。',
+  'recommend.limits': '推荐参考本机保留的练习证据和复习计划。模型假设未经校准，不能预测实际学习效果。',
+  'recommend.request': '暂无合适的新题。可在下方勾选知识点并复制复习出题请求，或返回题集自行选题。',
+  'recommend.manual': '暂无合适的新题。可返回题集自行选题，或请出题助手生成带单个知识点标签的新题。',
+  'review.dashboardTitle': '知识状态与复习',
   'review.limits': '基于本机保留的全部记录，不受下方统计周期影响。历史裁剪会改变结果。BKT 使用未经校准的假设，估计值不代表实际正确率或已掌握。到期后 24 小时内可按期复习。',
   'review.exclusions': '无稳定标签 {untagged} 次，排除 {excluded} 次（含多知识点 {multi} 次），无效 {invalid} 次，重复记录 {duplicate} 次。',
   'review.multi': '综合题难以归因，未更新估计。请分别选择相关知识点，生成单知识点验证题。',
@@ -374,7 +415,7 @@ const zh = {
   'review.clear': '取消选择',
   'review.copied': '复习请求已复制。',
   'review.failed': '复制失败，请手动复制下方请求。',
-  'analytics.historyLimit': '最多保留最近 2000 条作答记录；只保存在本机浏览器，不上传、不同步。',
+  'analytics.historyLimit': '作答和评价等学习记录共用 2000 条、512 KiB 的存储上限。记录仅保存在本机浏览器，不上传、不同步。',
   'analytics.historyUnavailable': '此浏览器无法使用本地学习记录存储。',
   'analytics.historyCorrupt': '本地学习记录已损坏；新的作答会先尝试备份损坏数据再保存。',
   'analytics.historyNewer': '本地学习记录使用了此版本不支持的 schema 版本；此版本不会覆盖它。',
@@ -385,7 +426,7 @@ const zh = {
   'analytics.historyMigrated': '已升级本地学习记录格式，原数据已备份。',
   'analytics.historySaveFailed': '这次作答未能保存到学习记录：{message}',
   'analytics.historyPurgeFailed': '题集已删除，但它的学习记录未能清理：{message}',
-  'analytics.historyQuota': '存储空间紧张，只保留了最新的 {n} 条记录。',
+  'analytics.historyQuota': '存储空间紧张，已缩减至 {n} 条记录。',
   'analytics.historyClearFailed': '无法清空学习记录：{message}',
   'analytics.historyDeckRemoved': '已移除被删除题集的 {n} 条学习记录。',
   'confidence.label': '确定程度',
@@ -648,10 +689,10 @@ const en = {
   'analytics.copy': 'Copy learning summary',
   'analytics.copyDone': 'Learning summary copied',
   'analytics.copyFailed': 'Could not copy automatically; copy the text below manually.',
-  'analytics.clearHistory': 'Clear learning history ({n})',
+  'analytics.clearHistory': 'Clear learning history ({n} attempts)',
   'analytics.clearFailed': 'Could not clear learning history',
   'analytics.cleared': 'Learning history cleared',
-  'analytics.clearConfirm': 'This clears only local learning history; it does not delete decks, current answers, or the mistake log. Continue?',
+  'analytics.clearConfirm': 'Clear local learning history, including attempts and question ratings? Decks, current answers and the mistake log will remain.',
   'analytics.correct': 'Correct',
   'analytics.wrong': 'Incorrect',
   'analytics.mode.practice': 'Practice',
@@ -664,7 +705,46 @@ const en = {
   'analytics.asideExplain': 'Each submission is recorded locally; first attempts, retries, and mistake reviews are counted separately.',
   'analytics.asideAllTime': 'These figures use all local history.',
   'analytics.privacyNote': 'Learning history stays in this browser only; no upload, sync, or telemetry.',
-  'review.title': 'Knowledge estimates and review',
+  'quality.prompt': 'How was this question? (optional)',
+  'quality.clear': 'Clear',
+  'quality.unclear': 'Unclear wording',
+  'quality.incorrect': 'Possibly wrong answer key',
+  'quality.ambiguous': 'Ambiguous',
+  'quality.reset': 'Remove rating',
+  'quality.local': 'Ratings stay in this browser, apply to this version and do not change your score.',
+  'quality.failed': 'Could not save your rating. Check browser storage and try again.',
+  'quality.saved': 'Rating updated in this browser.',
+  'quality.title': 'Question quality review',
+  'quality.counts': '{rated} rated · {flagged} to check',
+  'quality.limits': 'Includes all retained local records for current question versions. Negative ratings and repeated wrong selections suggest a closer look. They cannot establish a defect or measure difficulty for other learners.',
+  'quality.empty': 'No records to review yet. You can rate a question after answering it.',
+  'quality.question': 'Question {n}',
+  'quality.unrated': 'Not rated',
+  'quality.attempts': 'Attempts {total} · Independent first attempts {independent} · Correct on those attempts {correct}',
+  'quality.repeated': 'The same wrong option was selected {n} times, including retries.',
+  'recommend.title': 'Recommended next question',
+  'recommend.subject': 'Subject for suggestions',
+  'recommend.all': 'All subjects',
+  'recommend.position': 'Suggestion {n} of {total}',
+  'recommend.question': 'Question {n}',
+  'recommend.skill': 'Skill',
+  'recommend.targeted': 'Checks a possible misconception',
+  'recommend.general': 'General skill check',
+  'recommend.reason.failure': 'Your last independent answer was incorrect. Try applying the skill to a different question.',
+  'recommend.reason.overdue': 'The review window has passed. Revisit this skill now.',
+  'recommend.reason.due': 'This skill is due for review.',
+  'recommend.reason.diagnostic': 'Independent evidence is limited. Try this single-skill question.',
+  'recommend.reason.new': 'No practice is recorded for this skill yet. Start here.',
+  'recommend.reason.upcoming': 'Review is coming up. Practice early or wait until it is due.',
+  'recommend.start': 'Start practice',
+  'recommend.another': 'Another question',
+  'recommend.details': 'How was this question chosen?',
+  'recommend.gain': 'Expected information gain is about {bits} bits, an estimate of how much the answer could reduce model uncertainty.',
+  'recommend.noGain': 'There is too little evidence to estimate information gain.',
+  'recommend.limits': 'Suggestions use retained local evidence and the review schedule. The model uses uncalibrated assumptions and cannot predict learning outcomes.',
+  'recommend.request': 'No suitable new question yet. Select skills below to copy a review request, or choose a question from your decks.',
+  'recommend.manual': 'No suitable new question yet. Choose from your decks or ask the quiz assistant for new questions tagged with one skill each.',
+  'review.dashboardTitle': 'Knowledge estimates and review',
   'review.limits': 'Based on all retained local history, regardless of the period below. Pruning can change results. BKT estimates use uncalibrated assumptions and do not measure accuracy or prove mastery. The due window lasts 24 hours.',
   'review.exclusions': 'Untagged {untagged} · Excluded {excluded} (including {multi} multi-skill) · Invalid {invalid} · Duplicates {duplicate}',
   'review.multi': 'Multi-skill answers cannot reliably identify one skill. They do not update estimates. Select the relevant skills for separate checks.',
@@ -697,7 +777,7 @@ const en = {
   'review.clear': 'Clear selection',
   'review.copied': 'Review request copied.',
   'review.failed': 'Copy failed. Copy the request below manually.',
-  'analytics.historyLimit': 'The latest 2000 attempts are kept; stored in this browser only, with no upload, sync, or telemetry.',
+  'analytics.historyLimit': 'Learning records, including attempts and ratings, share a limit of 2000 records and 512 KiB. They stay in this browser with no upload or sync.',
   'analytics.historyUnavailable': 'Local learning history storage is unavailable in this browser.',
   'analytics.historyCorrupt': 'Local learning history is corrupt; new submissions will try to back it up before saving.',
   'analytics.historyNewer': 'Local learning history uses a schema version this build does not support; this version will not overwrite it.',
@@ -708,7 +788,7 @@ const en = {
   'analytics.historyMigrated': 'Local learning history was upgraded to the event format; the original data was backed up.',
   'analytics.historySaveFailed': 'This answer could not be saved to learning history: {message}',
   'analytics.historyPurgeFailed': 'The deck was deleted, but its learning history could not be cleaned: {message}',
-  'analytics.historyQuota': 'Storage was tight; only the newest {n} records were kept.',
+  'analytics.historyQuota': 'Storage space was limited. Retained {n} records.',
   'analytics.historyClearFailed': 'Could not clear learning history: {message}',
   'analytics.historyDeckRemoved': 'Removed {n} learning records for the deleted deck.',
   'confidence.label': 'Confidence',
@@ -1546,6 +1626,55 @@ const CSS = `
 }
 .dshq-learning-periods { align-items: center; }
 
+.dshq-feedback {
+  min-width: 0; margin: 10px 0 0; padding: 8px 0 0;
+  border: none; font-size: 12px; color: var(--dsw-alias-label-secondary);
+}
+.dshq-feedback legend { font-weight: 600; color: var(--dsw-alias-label-primary); padding: 0; }
+.dshq-feedback .dshq-learning-actions { margin-bottom: 6px; }
+.dshq-feedback .dshq-button { white-space: normal; height: auto; min-height: 28px; }
+.dshq-feedback [aria-pressed="true"] {
+  color: var(--dsw-alias-brand-primary); border-color: currentColor;
+  background: color-mix(in srgb, currentColor 10%, transparent); font-weight: 600;
+}
+.dshq-quality {
+  border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; padding: 12px 15px;
+  background: var(--dsw-alias-bg-layer-1); overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.55;
+}
+.dshq-quality summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dshq-quality summary:focus-visible, .dshq-feedback .dshq-button:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
+}
+.dshq-quality p, .dshq-quality ul { margin: 8px 0 0; }
+.dshq-quality ul { padding: 0; list-style: none; }
+.dshq-quality li { padding: 9px 0; border-top: 1px solid var(--dsw-alias-border-l1); }
+.dshq-quality-head {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 10px;
+  color: var(--dsw-alias-label-primary); margin-bottom: 4px;
+}
+.dshq-quality-repeat { color: var(--dsw-alias-brand-primary); }
+
+.dshq-recommend { border-inline-start: 3px solid var(--dsw-alias-brand-primary); overflow-wrap: anywhere; }
+.dshq-recommend-subject {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
+  font-size: 12px; color: var(--dsw-alias-label-secondary);
+}
+.dshq-recommend-subject select {
+  font: inherit; max-width: min(100%, 20ch); min-width: 0; padding: 5px 7px; border-radius: 7px;
+  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+.dshq-recommend-subject select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dshq-recommend-body { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; }
+.dshq-recommend-name, .dshq-recommend-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.dshq-recommend-name { font-size: 15px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dshq-recommend-meta, .dshq-recommend-details { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.dshq-recommend-body p { margin: 0; }
+.dshq-recommend-details p { margin: 6px 0 0; line-height: 1.6; }
+.dshq-recommend-details summary { cursor: pointer; width: fit-content; }
+.dshq-recommend-details summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+
 .dshq-review-list { list-style: none; padding: 0; margin: 0; }
 .dshq-review-row {
   display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;
@@ -2207,7 +2336,7 @@ function latexPlainText(value) {
  * React state.
  *
  * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
- * toggleCollapsedFolder, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
@@ -2263,6 +2392,12 @@ function toggleCollapsedFolder(collapsed, key) {
   return current.includes(normalized)
     ? current.filter((item) => item !== normalized)
     : [...current, normalized]
+}
+
+// IDs can coincide with inherited object properties.
+function storedQuizAnswer(answers, deckId, questionId) {
+  const state = answers && Object.hasOwn(answers, deckId) ? answers[deckId] : null
+  return state && Object.hasOwn(state, questionId) ? state[questionId] : undefined
 }
 
 function withoutDeckAnswers(answers, deckId) {
@@ -2870,7 +3005,8 @@ function summarizeLearningActivity(events) {
  * with `eventSchemaVersion: 2` marking a version-2 projection. A legacy schema-1
  * `{schemaVersion: 1, attempts: [...]}` value is read as quiz events in memory
  * and is only converted on the first write, after its exact raw string has been
- * copied to the backup key. Reads never write.
+ * copied to the backup key. Reads never write. Independent quiz.quality v1
+ * events share this store but are never projected into attempts.
  *
  * Everything here is plain top-level script code (the build concatenates it
  * into one classic bundle): no imports/exports, no TextEncoder/BigInt/crypto
@@ -2883,6 +3019,7 @@ function summarizeLearningActivity(events) {
  * canonicalQuestionForVersion, questionVersion, createAttemptId,
  * misconceptionEvidence, misconceptionSnapshots, buildLearningAttempt,
  * normalizeAttempt, toQuizAttemptEvent, quizAttemptFromEvent, attemptsFromEvents,
+ * qualityFeedbackFromEvent, appendQualityFeedback,
  * emptyHistory,
  * parseHistory, serializeHistory, getHistoryStorage, readHistory, appendAttempt,
  * clearLearningHistory, purgeDeckHistory, subscribeHistory,
@@ -2898,6 +3035,9 @@ const HISTORY_STORE_SCHEMA_VERSION = LEARNING_STORE_SCHEMA_VERSION
 const QUIZ_EVENT_SOURCE = 'quiz'
 const QUIZ_EVENT_TYPE = 'quiz.attempt'
 const QUIZ_EVENT_SCHEMA_VERSION = 2
+const QUIZ_QUALITY_TYPE = 'quiz.quality'
+const QUIZ_QUALITY_RATINGS = Object.freeze(['clear', 'unclear', 'incorrect', 'ambiguous', 'reset'])
+const HISTORY_QUALITY_PAYLOAD_KEYS = ['deckId', 'questionId', 'questionVersion', 'rating']
 const QUIZ_VARIANT_TYPES = Object.freeze(['original', 'parameter', 'structural', 'counterexample', 'inverse', 'transfer'])
 const QUIZ_DIAGNOSIS_CATEGORIES = Object.freeze(['definition', 'condition', 'concept', 'strategy', 'calculation', 'counterexample', 'transfer'])
 const CONFIDENCE_LEVELS = Object.freeze([1, 2, 3, 4])
@@ -2906,6 +3046,8 @@ const HISTORY_QUESTION_VERSION_PATTERN = /^qfv1:[0-9a-f]{16}$/
 const HISTORY_STABLE_ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,79}$/
 const HISTORY_DECK_ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/
 const HISTORY_CONTROL_CHARS = /[\u0000-\u001f\u007f]/
+// Match Host bounded() for authored fields, including legacy IDs containing LF.
+const HISTORY_AUTHORING_CONTROL_CHARS = /[\u0000-\u0009\u000b-\u001f]/
 const HISTORY_ID_MAX = 128
 
 /* Exact quiz-event shape.  Both the envelope and the payload are closed: an
@@ -3704,6 +3846,46 @@ function quizAttemptFromEvent(event) {
   return attempt
 }
 
+/** A known feedback candidate may still have an invalid payload. */
+function historyQualityCandidate(validation) {
+  return validation !== null && validation.kind === 'v1'
+    && validation.source === QUIZ_EVENT_SOURCE && validation.type === QUIZ_QUALITY_TYPE
+}
+
+/** Feedback is a separate observation. Never infer grading or an attempt from it. */
+function qualityFeedbackFromEvent(event) {
+  if (event?.type !== QUIZ_QUALITY_TYPE || event.source !== QUIZ_EVENT_SOURCE) return null
+  const validation = validateLearningEnvelope(event)
+  if (!historyQualityCandidate(validation)
+    || !historyExactKeys(event, HISTORY_QUIZ_EVENT_KEYS)
+    || !historyExactKeys(event.payload, HISTORY_QUALITY_PAYLOAD_KEYS)) return null
+  const { id, timestamp, subject, knowledgeIds, payload } = event
+  const { deckId, questionId, questionVersion, rating } = payload
+  if (id !== validation.id || HISTORY_CONTROL_CHARS.test(id)
+    || !Number.isSafeInteger(timestamp) || timestamp < 0 || learningCoreUtcDate(timestamp) === null
+    || subject !== subject.trim() || subject.length > 60 || HISTORY_AUTHORING_CONTROL_CHARS.test(subject)
+    || knowledgeIds.length > 20 || !historyJsonEqual(knowledgeIds, normalizeLearningKnowledgeIds(knowledgeIds))
+    || knowledgeIds.some(key => key.length > 80 || HISTORY_AUTHORING_CONTROL_CHARS.test(key))
+    || typeof deckId !== 'string' || !HISTORY_DECK_ID_PATTERN.test(deckId)
+    || typeof questionId !== 'string' || !questionId || questionId !== questionId.trim()
+    || questionId.length > 64 || HISTORY_AUTHORING_CONTROL_CHARS.test(questionId)
+    || typeof questionVersion !== 'string' || !HISTORY_QUESTION_VERSION_PATTERN.test(questionVersion)
+    || !QUIZ_QUALITY_RATINGS.includes(rating)) return null
+  return { id, timestamp, subject, knowledgeIds: knowledgeIds.slice(), ...payload }
+}
+
+function appendQualityFeedback(input, options = {}) {
+  const { deck, question, rating, id = createAttemptId(), timestamp = Date.now() } = historyObject(input) || {}
+  const event = {
+    id, schemaVersion: 1, source: QUIZ_EVENT_SOURCE, type: QUIZ_QUALITY_TYPE, timestamp,
+    subject: historyTrimmed(deck?.subject),
+    knowledgeIds: normalizeLearningKnowledgeIds(question?.knowledgeIds),
+    payload: { deckId: deck?.id, questionId: question?.id, questionVersion: questionVersion(question), rating },
+  }
+  if (qualityFeedbackFromEvent(event) === null) return { ok: false, code: 'invalid-feedback' }
+  return historyAppendEvent(event, options)
+}
+
 /** Flat-attempt projection of a retained event list, in event order. */
 function attemptsFromEvents(events) {
   const attempts = []
@@ -3752,6 +3934,9 @@ function historyClassifyEvents(candidates) {
         events.push(canonical)
         attempts.push(attempt)
       }
+    } else if (historyQualityCandidate(validation)) {
+      if (qualityFeedbackFromEvent(candidate) === null) invalidQuizEvents++
+      events.push(candidate)
     } else {
       unrecognizedEvents += 1
       events.push(candidate)
@@ -4050,14 +4235,14 @@ function historyWriteBackup(storage, raw) {
 }
 
 /**
- * True when an event is a known quiz (v1 or v2) candidate whose readable
+ * True when an event is a known quiz attempt or feedback candidate whose readable
  * payload `deckId` matches exactly.  Unknown/future events never match;
  * quarantined quiz events still do (that is how a deck deletion removes them).
  */
 function historyQuizEventMatchesDeck(event, wantedDeck) {
   if (wantedDeck === '') return false
   const validation = validateLearningEnvelope(event)
-  if (validation === null || historyQuizCandidateVersion(validation) === 0) return false
+  if (historyQuizCandidateVersion(validation) === 0 && !historyQualityCandidate(validation)) return false
   const payload = historyObject(validation.event.payload)
   if (payload === null) return false
   const eventDeckId = historyTrimmed(payload.deckId)
@@ -4066,43 +4251,38 @@ function historyQuizEventMatchesDeck(event, wantedDeck) {
 
 /**
  * Apply the count and UTF-8 byte caps to a candidate retained-event list.
- * Only valid quiz attempts are prunable, oldest first, and the protected
- * newest quiz event is never removed.  Unknown/future/invalid quiz events are
- * opaque: they count toward the caps but are never pruned.  A list that cannot
- * fit without touching them fails as too-large (no write).
+ * Evict valid feedback before attempts, oldest first within each kind.
+ * Feedback writes may never evict attempts. The protected event and opaque
+ * records count toward the caps but are never pruned.
  *
  * @returns {{ok:true, events:Object[], serialized:string, prunedByCount:number, prunedByBytes:number}|{ok:false}}
  */
-function historyFitEvents(events, protectedEvent, maxAttempts, maxBytes) {
-  const list = events.slice()
-  const quizFlags = list.map((event) => quizAttemptFromEvent(event) !== null)
-  let prunedByCount = 0
-  let prunedByBytes = 0
-  const removableIndex = () => {
-    for (let index = 0; index < list.length; index += 1) {
-      if (list[index] === protectedEvent) continue
-      if (quizFlags[index]) return index
-    }
-    return -1
+function historyFitEvents(events, protectedEvent, maxAttempts, maxBytes, feedbackWrite) {
+  const serialized = serializeLearningStore(events)
+  let bytes = utf8ByteLength(serialized)
+  const prunedByCount = Math.max(0, events.length - maxAttempts)
+  if (!prunedByCount && bytes <= maxBytes) {
+    return { ok: true, events, serialized, prunedByCount, prunedByBytes: 0 }
   }
-  while (list.length > maxAttempts) {
-    const index = removableIndex()
-    if (index < 0) return { ok: false }
-    list.splice(index, 1)
-    quizFlags.splice(index, 1)
-    prunedByCount += 1
+  const feedback = []
+  const attempts = []
+  for (const event of events) {
+    if (event === protectedEvent) continue
+    if (qualityFeedbackFromEvent(event)) feedback.push(event)
+    else if (!feedbackWrite && quizAttemptFromEvent(event)) attempts.push(event)
   }
-  let serialized = serializeLearningStore(list)
-  while (utf8ByteLength(serialized) > maxBytes) {
-    const index = removableIndex()
-    if (index < 0) return { ok: false }
-    list.splice(index, 1)
-    quizFlags.splice(index, 1)
-    prunedByBytes += 1
-    serialized = serializeLearningStore(list)
+  const removed = new Set()
+  for (const event of feedback.concat(attempts)) {
+    if (removed.size >= prunedByCount && bytes <= maxBytes) break
+    // Compact JSON: remove the envelope and one comma if another item remains.
+    removed.add(event)
+    bytes -= utf8ByteLength(JSON.stringify(event)) + (removed.size < events.length ? 1 : 0)
   }
-  if (list.length > maxAttempts || utf8ByteLength(serialized) > maxBytes) return { ok: false }
-  return { ok: true, events: list, serialized, prunedByCount, prunedByBytes }
+  if (removed.size < prunedByCount || bytes > maxBytes) return { ok: false }
+  const list = events.filter(event => !removed.has(event))
+  const fitted = serializeLearningStore(list)
+  if (utf8ByteLength(fitted) > maxBytes) return { ok: false }
+  return { ok: true, events: list, serialized: fitted, prunedByCount, prunedByBytes: removed.size - prunedByCount }
 }
 
 /**
@@ -4138,17 +4318,19 @@ function historyQuotaRetryEvents(events) {
 }
 
 /**
- * Append one validated attempt.  A corrupt/partial store is backed up first;
+ * Append one validated event. A corrupt/partial store is backed up first;
  * a newer schema is never overwritten; a clean legacy schema-1 store is backed
  * up and migrated to schema 2 only when this write actually changes it.  The
- * count/byte caps prune only valid quiz attempts (never opaque events or the
- * protected newest quiz attempt), and quota pressure retries once with all
- * opaque events plus the newest half of the quiz attempts.  Set-item failures
- * leave the previous value untouched.
+ * count/byte caps and quota recovery always prefer removing feedback.
  */
 function appendAttempt(attempt, options = {}) {
-  const normalized = normalizeAttempt(attempt)
-  if (normalized === null) return { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
+  const event = toQuizAttemptEvent(attempt)
+  if (event === null) return { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
+  return historyAppendEvent(event, options)
+}
+
+function historyAppendEvent(newEvent, options) {
+  const feedbackWrite = newEvent.type === QUIZ_QUALITY_TYPE
   const opts = historyObject(options) || {}
   const details = opts.details === true
   const storage = historyOwn(opts, 'storage') ? opts.storage : getHistoryStorage()
@@ -4167,9 +4349,7 @@ function appendAttempt(attempt, options = {}) {
   const partial = corrupt || current.dropped > 0 || current.duplicates > 0
   const legacy = current.legacy === true
   const baseEvents = corrupt ? [] : current.events
-  const newEvent = toQuizAttemptEvent(normalized)
-  if (newEvent === null) return { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
-  const duplicate = baseEvents.some((event) => historyEventId(event) === normalized.id)
+  const duplicate = baseEvents.some((event) => historyEventId(event) === newEvent.id)
 
   // A clean duplicate is a no-op: no write, no backup, no migration and no
   // re-pruning.  A duplicate found in a corrupt/partial store still gets the
@@ -4177,6 +4357,7 @@ function appendAttempt(attempt, options = {}) {
   if (duplicate && !partial) {
     return {
       ok: true, duplicate: true, attempts: current.attempts, pruned: 0, backup: false, recovered: false, quotaRetry: false,
+      ...(feedbackWrite || details ? { events: current.events } : {}),
       ...(details ? { prunedBy: { count: 0, bytes: 0, quota: 0 } } : {}),
     }
   }
@@ -4195,7 +4376,7 @@ function appendAttempt(attempt, options = {}) {
 
   const events = duplicate ? baseEvents.slice() : [...baseEvents, newEvent]
   const protectedEvent = duplicate ? historyLastValidQuizEvent(baseEvents) : newEvent
-  const fitted = historyFitEvents(events, protectedEvent, maxAttempts, maxBytes)
+  const fitted = historyFitEvents(events, protectedEvent, maxAttempts, maxBytes, feedbackWrite)
   if (!fitted.ok) return { ok: false, code: 'too-large' }
 
   // Clean legacy migration: copy the exact legacy raw value only once this
@@ -4215,6 +4396,7 @@ function appendAttempt(attempt, options = {}) {
   const successResult = (finalEvents, pruned, quotaRetry, prunedByQuota) => ({
     ok: true,
     attempts: attemptsFromEvents(finalEvents),
+    ...(feedbackWrite || details ? { events: finalEvents } : {}),
     pruned,
     duplicate,
     backup,
@@ -4229,8 +4411,22 @@ function appendAttempt(attempt, options = {}) {
   try {
     storage.setItem(HISTORY_KEY, fitted.serialized)
   } catch (error) {
-    // A transient storage failure is no reason to discard half the history.
-    const retry = historyIsQuotaError(error) ? historyQuotaRetryEvents(fitted.events) : null
+    // Retry without older feedback before falling back to the original
+    // attempt-only quota policy. Never discard an attempt to write feedback.
+    let remaining = fitted.events
+    if (historyIsQuotaError(error)) {
+      remaining = fitted.events.filter(event => event === protectedEvent || !qualityFeedbackFromEvent(event))
+      if (remaining.length < fitted.events.length) {
+        try {
+          storage.setItem(HISTORY_KEY, serializeLearningStore(remaining))
+          const removed = fitted.events.length - remaining.length
+          return successResult(remaining, prunedBeforeWrite + removed, true, removed)
+        } catch (retryError) {
+          error = retryError
+        }
+      }
+    }
+    const retry = !feedbackWrite && historyIsQuotaError(error) ? historyQuotaRetryEvents(remaining) : null
     if (retry !== null) {
       try {
         storage.setItem(HISTORY_KEY, serializeLearningStore(retry.events))
@@ -4241,7 +4437,8 @@ function appendAttempt(attempt, options = {}) {
           error: historyErrorText(retryError, 'storage'),
         }
       }
-      return successResult(retry.events, prunedBeforeWrite + retry.prunedByQuota, true, retry.prunedByQuota)
+      const removed = fitted.events.length - retry.events.length
+      return successResult(retry.events, prunedBeforeWrite + removed, true, removed)
     }
     return {
       ok: false,
@@ -4290,13 +4487,15 @@ function clearLearningHistory(storage = getHistoryStorage()) {
     if (current.status === 'unsupported') return { ok: false, code: 'unsupported-version' }
   }
   try {
+    // Storage has no multi-key transaction. If deleting the backup fails,
+    // leave the active history intact and consistent with the visible page.
     if (typeof storage.removeItem === 'function') {
-      storage.removeItem(HISTORY_KEY)
       storage.removeItem(HISTORY_BACKUP_KEY)
+      storage.removeItem(HISTORY_KEY)
       return { ok: true }
     }
-    storage.setItem(HISTORY_KEY, '')
     storage.setItem(HISTORY_BACKUP_KEY, '')
+    storage.setItem(HISTORY_KEY, '')
     return { ok: true }
   } catch {
     return { ok: false, code: 'storage' }
@@ -4306,14 +4505,15 @@ function clearLearningHistory(storage = getHistoryStorage()) {
 /**
  * Remove exactly one deck's quiz attempts from the latest stored value.
  * Called by the page only after the backend deletion succeeded.  Only known
- * `quiz.attempt` v1/v2 events with a readable matching payload `deckId` are
+ * `quiz.attempt` v1/v2 and `quiz.quality` v1 events with a readable matching payload `deckId` are
  * removed (valid or quarantined); unknown/future events are never touched.
  * A corrupt/partial store is backed up and rewritten.  A clean legacy store is
  * backed up and migrated to schema 2 only when something is actually removed;
  * a no-op purge leaves a legacy store in place.  A newer schema is never
  * overwritten.
  */
-function purgeDeckHistory(deckId, storage = getHistoryStorage()) {
+function purgeDeckHistory(deckId, storage = getHistoryStorage(), options = {}) {
+  const details = options?.details === true
   const current = readHistory(storage)
   if (current.status === 'unavailable') return { ok: false, code: 'unavailable' }
   if (current.status === 'unsupported') return { ok: false, code: 'unsupported-version' }
@@ -4346,7 +4546,10 @@ function purgeDeckHistory(deckId, storage = getHistoryStorage()) {
 
   const mustWrite = partial || removed > 0
   if (!mustWrite) {
-    return { ok: true, attempts: current.attempts, removed: 0, backup: false, recovered: false }
+    return {
+      ok: true, attempts: current.attempts, removed: 0, backup: false, recovered: false,
+      ...(details ? { events: current.events } : {}),
+    }
   }
 
   // Clean legacy removal: back up the exact legacy value before migrating.
@@ -4368,6 +4571,7 @@ function purgeDeckHistory(deckId, storage = getHistoryStorage()) {
   return {
     ok: true,
     attempts: attemptsFromEvents(nextEvents),
+    ...(details ? { events: nextEvents } : {}),
     removed,
     backup,
     recovered,
@@ -4454,14 +4658,20 @@ function countQuestionAttempts(attempts, deckId, questionId, questionVersion) {
 
 // Replay retained observations once for both long-term views. A dashboard
 // period must never erase a previous exposure or restart a review interval.
-function buildStudentReviewView(attempts, now) {
-  const { evidence, counts, retained, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
+function buildQuizStudyContext(attempts, now, diagnosisPolicy) {
+  const unresolvedIds = new Set()
+  const { evidence, counts, retained, exposures, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
   const models = new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row]))
   // Rank only the IDs already attributed to this skill. Use the full history
   // here so the three-target request limit favors unresolved misconceptions.
-  if (evidence.some(item => item.misconceptionIds.length)) {
-    const aggregates = aggregateMisconceptions(deriveMisconceptionEvidence(retained))
-    const { targets } = buildMisconceptionReviewPlan(aggregates)
+  // Older questions may carry misconception IDs without a knowledge tag.
+  // They can guide verification, but must never create a BKT estimate.
+  if (retained.some(item => !item.isCorrect && item.misconceptionIds.length)) {
+    const aggregates = aggregateMisconceptions(deriveMisconceptionEvidence(retained), diagnosisPolicy)
+    const { targets } = buildMisconceptionReviewPlan(aggregates, diagnosisPolicy)
+    for (const target of targets) {
+      if (target.state !== 'improving') unresolvedIds.add(target.id)
+    }
     const rank = new Map(targets.map((target, index) => [target.id, index]))
     for (const model of models.values()) {
       model.misconceptionReferences.sort((a, b) =>
@@ -4479,7 +4689,11 @@ function buildStudentReviewView(attempts, now) {
     const boundary = row.nextReviewAt + (row.status === 'due' ? REVIEW_DAY_MS : 0)
     refreshAt = Math.min(refreshAt ?? Infinity, boundary)
   }
-  return { rows, counts: { ...counts, future }, refreshAt }
+  return { student: { rows, counts: { ...counts, future }, refreshAt }, unresolvedIds, exposures }
+}
+
+function buildStudentReviewView(attempts, now) {
+  return buildQuizStudyContext(attempts, now).student
 }
 
 function analyticsIsAttempt(value) {
@@ -5237,7 +5451,9 @@ function analyticsCompareHistoryAttempts(left, right) {
  * storage or duplicates ordering rules.
  *
  * options: { now = Date.now(), period = 'all', topicSort = 'weakness', decks = [],
- * diagnosisPolicy }.
+ * diagnosisPolicy, answers, excludedKeys, recommendationSubject = null }.
+ * - Recommendation eligibility uses all valid exposures, regardless of
+ *   the selected period. A subject filter only narrows the candidate pool.
  * The flat attempts are validated first; invalid input yields empty arrays.
  * - `filtered` is `attempts` in the selected period.
  * - `summary` and `topics` choose first attempts from the full validated
@@ -5252,7 +5468,7 @@ function analyticsCompareHistoryAttempts(left, right) {
  * - `isEmpty` reflects the full validated history, not the period slice.
  *
  * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
- * diagnosis, student, historyRows, isEmpty }`; nothing is mutated.
+ * diagnosis, student, recommendations, historyRows, isEmpty }`; nothing is mutated.
  */
 function buildQuizDashboardView(attempts, options = {}) {
   const {
@@ -5260,6 +5476,9 @@ function buildQuizDashboardView(attempts, options = {}) {
     period = 'all',
     topicSort = 'weakness',
     decks = [],
+    answers,
+    excludedKeys,
+    recommendationSubject = null,
     diagnosisPolicy,
   } = options || {}
   const safeAttempts = analyticsValidAttempts(attempts)
@@ -5274,6 +5493,11 @@ function buildQuizDashboardView(attempts, options = {}) {
     ...(diagnosisPolicy !== undefined ? { policy: diagnosisPolicy } : {}),
   })
   const historyRows = filtered.slice().sort(analyticsCompareHistoryAttempts)
+  const { student, unresolvedIds, exposures } = buildQuizStudyContext(attempts, now, diagnosisPolicy)
+  const recommendations = selectAdaptiveQuestions({
+    decks, attempts: exposures, answers, excludedKeys, student, unresolvedIds,
+    subject: recommendationSubject,
+  })
   return {
     attempts: safeAttempts,
     filtered,
@@ -5282,7 +5506,8 @@ function buildQuizDashboardView(attempts, options = {}) {
     topics,
     misconceptions,
     diagnosis,
-    student: buildStudentReviewView(attempts, now),
+    student,
+    recommendations,
     historyRows,
     isEmpty: safeAttempts.length === 0,
   }
@@ -6557,13 +6782,18 @@ function buildVariantGenerationRequest(aggregates, options = {}) {
  * lookup: editing a question cannot retroactively relabel an observation.
  */
 
+// Selection and replay must agree about what can count as a fresh task.
+function quizNovelVariant(type) {
+  return ['structural', 'inverse', 'counterexample', 'transfer'].includes(type)
+}
+
 function deriveQuizEvidence(attempts, now = Infinity) {
   const evidence = []
   const counts = { untagged: 0, excluded: 0, invalid: 0, duplicate: 0, multi: 0 }
   const seen = new Set()
   const ordered = []
   let firstFutureAt = null
-  let future = 0
+  const futureAttempts = []
   for (const raw of Array.isArray(attempts) ? attempts : []) {
     const attempt = normalizeAttempt(raw)
     // Only canonical flat v1/v2 projections. In particular, do not silently
@@ -6579,7 +6809,7 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     }
     seen.add(attempt.id) // first retained event wins, as in parseHistory
     if (attempt.submittedAt > now) {
-      future++
+      futureAttempts.push(attempt)
       firstFutureAt = Math.min(firstFutureAt ?? Infinity, attempt.submittedAt)
       continue
     }
@@ -6603,7 +6833,7 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     const multi = attempt.knowledgeIds.length > 1
     if (multi) counts.multi++
     const variantType = attempt.variant?.type ?? null
-    const novel = ['structural', 'inverse', 'counterexample', 'transfer'].includes(variantType)
+    const novel = quizNovelVariant(variantType)
     let reason = 'independent'
     if (multi) reason = 'multi-knowledge'
     else if (attempt.explanationViewedBefore) reason = 'explanation-viewed'
@@ -6642,7 +6872,10 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     }
     if (reason !== 'independent') counts.excluded++
   }
-  return { evidence, counts, retained: ordered, firstFutureAt, future }
+  // Even an attempt with a clock ahead of ours exposes the answer. It can
+  // disqualify a recommendation without advancing the model or the schedule.
+  const exposures = futureAttempts.length ? ordered.concat(futureAttempts) : ordered
+  return { evidence, counts, retained: ordered, exposures, firstFutureAt, future: futureAttempts.length }
 }
 
 /**
@@ -6900,6 +7133,210 @@ function buildReviewGenerationRequest(rows, { language = 'zh' } = {}) {
     data,
     '```',
   ].join('\n')
+}
+
+/**
+ * @module adaptive-selection
+ * Local ranking of independent tasks. Only metadata leaves this selector.
+ * No grading, storage access or writes to the model or schedule.
+ */
+
+function adaptiveBinaryEntropy(p) {
+  return p === 0 || p === 1 ? 0 : -p * Math.log2(p) - (1 - p) * Math.log2(1 - p)
+}
+
+// I(mastery; answer) = H(answer) - E[H(answer | mastery)], in bits.
+// This measures expected uncertainty reduction under BKT, not learning gain.
+function bktInformationGain(p, parameters = {}) {
+  bktProbability(p, 'p')
+  const { g, s } = bktParameters(parameters)
+  if (p === 0 || p === 1) return 0
+  const correct = p * (1 - s) + (1 - p) * g
+  const gain = adaptiveBinaryEntropy(correct)
+    - p * adaptiveBinaryEntropy(s) - (1 - p) * adaptiveBinaryEntropy(g)
+  return Math.min(1, Math.max(0, gain))
+}
+
+const ADAPTIVE_PRIORITIES = Object.freeze(['failure', 'overdue', 'due', 'diagnostic', 'new', 'upcoming'])
+
+function adaptiveReason(row) {
+  if (!row) return 'new'
+  if (row.reviewReason === 'independent_failure') return 'failure'
+  return ['overdue', 'due', 'upcoming'].includes(row.status) ? row.status : 'diagnostic'
+}
+
+function selectAdaptiveQuestions({
+  decks = [], attempts = [], answers = {}, student, unresolvedIds = new Set(), excludedKeys = new Set(),
+  subject = null,
+} = {}) {
+  if (!Array.isArray(decks)) return []
+  const rows = new Map()
+  for (const row of Array.isArray(student?.rows) ? student.rows : []) {
+    if (row?.knowledgeId) rows.set(row.knowledgeId, row)
+  }
+  const blocked = new Set(excludedKeys)
+  const families = new Set()
+  function markFamily(item) {
+    if (!item.variantFamilyId || !Array.isArray(item.knowledgeIds)) return
+    for (const id of item.knowledgeIds) families.add(JSON.stringify([id, item.variantFamilyId]))
+  }
+  for (const attempt of Array.isArray(attempts) ? attempts : []) {
+    if (!attempt?.deckId || !attempt.questionId) continue
+    blocked.add(JSON.stringify([attempt.deckId, attempt.questionId]))
+    markFamily(attempt)
+  }
+  // A saved answer may outlive a pruned event, and a deck revision may add
+  // family metadata. Check exposure across all folders before filtering.
+  for (const deck of decks) {
+    if (!deck?.id || !Array.isArray(deck.questions)) continue
+    for (const question of deck.questions) {
+      if (!question?.id) continue
+      const key = JSON.stringify([deck.id, question.id])
+      if (blocked.has(key) || storedQuizAnswer(answers, deck.id, question.id) !== undefined) {
+        blocked.add(key)
+        markFamily(question)
+      }
+    }
+  }
+
+  const priorGain = bktInformationGain(bktParameters().p0)
+  function compare(a, b) {
+    return ADAPTIVE_PRIORITIES.indexOf(a.reason) - ADAPTIVE_PRIORITIES.indexOf(b.reason)
+      || Number(!!b.verificationTarget) - Number(!!a.verificationTarget)
+      || (b.informationGain ?? priorGain) - (a.informationGain ?? priorGain)
+      || learningCoreCompareCodePoints(a.knowledgeId, b.knowledgeId)
+      || learningCoreCompareCodePoints(a.deckId, b.deckId)
+      || learningCoreCompareCodePoints(a.questionId, b.questionId)
+  }
+  const best = new Map()
+  for (const deck of decks) {
+    if (typeof deck?.id !== 'string' || !deck.id.trim() || !Array.isArray(deck.questions)) continue
+    const folder = folderKeyOf(deck)
+    if (subject !== null && folder !== subject) continue
+    for (const [questionIndex, question] of deck.questions.entries()) {
+      if (typeof question?.id !== 'string' || !question.id.trim()) continue
+      if (!Array.isArray(question.knowledgeIds) || question.knowledgeIds.length !== 1) continue
+      const [knowledgeId] = question.knowledgeIds
+      if (typeof knowledgeId !== 'string' || !HISTORY_STABLE_ID_PATTERN.test(knowledgeId)) continue
+      if (blocked.has(JSON.stringify([deck.id, question.id]))) continue
+      if (question.variantFamilyId && families.has(JSON.stringify([knowledgeId, question.variantFamilyId]))
+        && !quizNovelVariant(question.variant?.type)) continue
+      const targets = Array.isArray(question.verificationTargets) ? question.verificationTargets : []
+      const verificationTarget = targets.filter(id => typeof id === 'string'
+        && HISTORY_STABLE_ID_PATTERN.test(id) && unresolvedIds.has(id)).sort(learningCoreCompareCodePoints)[0] ?? null
+      // The BKT observation model is skill-specific, not item-specific.
+      // Reuse the score even when the prior candidate is replaced.
+      const previous = best.get(knowledgeId)
+      const row = rows.get(knowledgeId)
+      const p = row?.masteryEstimate
+      const candidate = {
+        deckId: deck.id,
+        questionId: question.id,
+        questionIndex,
+        deckTitle: typeof deck.title === 'string' ? deck.title : '',
+        subject: folder,
+        knowledgeId,
+        reason: adaptiveReason(row),
+        verificationTarget,
+        informationGain: previous ? previous.informationGain
+          : Number.isFinite(p) && p >= 0 && p <= 1 ? bktInformationGain(p) : null,
+      }
+      if (!previous || compare(candidate, previous) < 0) best.set(knowledgeId, candidate)
+    }
+  }
+  return [...best.values()].sort(compare).slice(0, 3)
+}
+
+/**
+ * Local item review, independent of knowledge tracing. Count actual selections
+ * for the current answer semantics only. Repeated distractors describe this
+ * learner's attempts, not a population estimate or a verdict about the item.
+ */
+function buildItemQuality(decks, attempts, events) {
+  const rows = []
+  const items = new Map()
+  const key = (deckId, questionId) => JSON.stringify([deckId, questionId])
+  for (const deck of Array.isArray(decks) ? decks : []) {
+    if (!historyIdValue(deck?.id) || !Array.isArray(deck.questions)) continue
+    for (const [index, question] of deck.questions.entries()) {
+      if (!historyIdValue(question?.id) || !Array.isArray(question.options)) continue
+      const identity = key(deck.id, question.id)
+      if (items.has(identity)) continue
+      const row = {
+        deckId: deck.id,
+        deckTitle: typeof deck.title === 'string' ? deck.title : '',
+        questionId: question.id,
+        questionVersion: questionVersion(question),
+        number: index + 1,
+        rating: null,
+        attemptCount: 0,
+        independentCount: 0,
+        correctCount: 0,
+        distractors: [],
+        flags: [],
+      }
+      rows.push(row)
+      items.set(identity, { row, question, counts: new Map(), feedback: null })
+    }
+  }
+
+  // A revision changes the denominator but does not undo prior exposure.
+  // The adapter also validates and deduplicates untagged v1/v2 attempts.
+  const exposed = new Set()
+  for (const attempt of deriveQuizEvidence(attempts).retained) {
+    const identity = key(attempt.deckId, attempt.questionId)
+    const item = items.get(identity)
+    if (!item) continue
+    const { row, question, counts } = item
+    if (attempt.questionVersion !== row.questionVersion) {
+      exposed.add(identity)
+      continue
+    }
+    // Ignore corrupt selections and answer keys, even if their fingerprint
+    // string happens to match. Never count a correct choice as a distractor.
+    const expected = historyIndexList(correctIndexes(question))
+    if (!historyJsonEqual(expected, attempt.correctAnswers)
+      || attempt.selected.some(index => index >= question.options.length)) continue
+    const first = !exposed.has(identity)
+    exposed.add(identity)
+    row.attemptCount++
+    if (first && attempt.attemptNumber === 1 && !attempt.explanationViewedBefore
+      && attempt.mode !== 'retry' && attempt.mode !== 'review') {
+      row.independentCount++
+      if (attempt.isCorrect) row.correctCount++
+    }
+    for (const index of attempt.selected) {
+      if (!expected.includes(index)) counts.set(index, (counts.get(index) ?? 0) + 1)
+    }
+  }
+
+  const seen = new Set()
+  for (const event of Array.isArray(events) ? events : []) {
+    const next = qualityFeedbackFromEvent(event)
+    if (!next || seen.has(next.id)) continue
+    seen.add(next.id)
+    const item = items.get(key(next.deckId, next.questionId))
+    if (!item || item.row.questionVersion !== next.questionVersion) continue
+    // Local user intent follows append order, including after a clock rollback.
+    item.feedback = next
+  }
+
+  let ratedCount = 0
+  let flaggedCount = 0
+  for (const { row, counts, feedback } of items.values()) {
+    if (feedback && feedback.rating !== 'reset') {
+      row.rating = feedback.rating
+      ratedCount++
+      if (row.rating !== 'clear') row.flags.push(row.rating)
+    }
+    row.distractors = Array.from(counts, ([index, count]) => ({ index, count }))
+      .sort((a, b) => a.index - b.index)
+    if (row.distractors.some(entry => entry.count >= 2)) row.flags.push('repeated-distractor')
+    if (row.flags.length) flaggedCount++
+  }
+  rows.sort((a, b) => Number(b.flags.length > 0) - Number(a.flags.length > 0)
+    || learningCoreCompareCodePoints(a.deckId, b.deckId) || a.number - b.number)
+  return { rows, flaggedCount, ratedCount }
 }
 window.__ModuleLoader__.load({
   id: 'dsh-quiz-tutorial',
@@ -7778,6 +8215,58 @@ function MermaidDiagram({ code, t }) {
         : null)
     }
 
+    /** Optional feedback about a submitted question, separate from grading. */
+    function ItemFeedback({ t, rating, onRate }) {
+      return h('fieldset', { className: 'dshq-feedback' },
+        h('legend', null, t('quality.prompt')),
+        h('div', { className: 'dshq-learning-actions' },
+          ['clear', 'unclear', 'incorrect', 'ambiguous'].map(value => h('button', {
+            key: value, type: 'button', className: 'dshq-button',
+            'aria-pressed': rating === value,
+            onClick: () => { if (value !== rating) onRate(value) },
+          }, t('quality.' + value))),
+          h('button', {
+            type: 'button', className: 'dshq-button', disabled: !rating,
+            onClick: () => onRate('reset'),
+          }, t('quality.reset'))),
+        h('p', { className: 'dshq-learning-section-note' }, t('quality.local')))
+    }
+
+    // Only show the largest repeated count. Revealing the distractor text
+    // or option index here would give away answers on a subsequent retry.
+    function ItemQualityPanel({ t, quality }) {
+      const [page, setPage] = useState(0)
+      const { flaggedCount, ratedCount } = quality
+      const rows = useMemo(() => quality.rows.filter(row => row.attemptCount || row.rating), [quality])
+      const pageSize = 5
+      const pages = Math.ceil(rows.length / pageSize)
+      const current = Math.max(0, Math.min(page, pages - 1))
+      const shown = rows.slice(current * pageSize, (current + 1) * pageSize)
+      return h('details', { className: 'dshq-quality' },
+        h('summary', null, t('quality.title'), ' · ',
+          t('quality.counts', { rated: ratedCount, flagged: flaggedCount })),
+        h('p', { className: 'dshq-learning-section-note' }, t('quality.limits')),
+        rows.length === 0 ? h('p', { className: 'dshq-learning-empty-note' }, t('quality.empty')) :
+          h('ul', null, shown.map(row => h('li', { key: JSON.stringify([row.deckId, row.number]) },
+            h('div', { className: 'dshq-quality-head' },
+              h(MathText, { text: row.deckTitle || row.deckId, t, inline: true }),
+              h('span', null, t('quality.question', { n: row.number })),
+              h('span', { className: 'dshq-tag' }, t('quality.' + (row.rating || 'unrated')))),
+            h('div', null, t('quality.attempts', {
+              total: row.attemptCount, independent: row.independentCount, correct: row.correctCount,
+            })),
+            row.flags.includes('repeated-distractor')
+              ? h('div', { className: 'dshq-quality-repeat' }, t('quality.repeated', {
+                n: Math.max(...row.distractors.map(item => item.count)),
+              })) : null))),
+        pages > 1 ? h('div', { className: 'dshq-learning-more' },
+          h('button', { type: 'button', className: 'dshq-button', disabled: current === 0,
+            onClick: () => setPage(current - 1) }, t('review.prev')),
+          h('span', { role: 'status' }, t('review.page', { n: current + 1, total: pages })),
+          h('button', { type: 'button', className: 'dshq-button', disabled: current + 1 >= pages,
+            onClick: () => setPage(current + 1) }, t('review.more'))) : null)
+    }
+
     /** A non-empty string, or the given fallback. */
     function learningTextOr(value, fallback) {
       return typeof value === 'string' && value.trim() !== '' ? value : fallback
@@ -8334,6 +8823,46 @@ function MermaidDiagram({ code, t }) {
       return { current, copy, copyRequest, reset: () => setEntry(null) }
     }
 
+    // Rotating a suggestion stays local to this card. It neither replays the
+    // history nor records an attempt. Do not render the target misconception,
+    // question text, choices or answers before practice.
+    function LearningRecommendation({ items, canRequest, onOpenQuestion, t }) {
+      const [index, setIndex] = useState(0)
+      if (!items.length) {
+        return h('p', { className: 'dshq-learning-section-note', role: 'status' },
+          t(canRequest ? 'recommend.request' : 'recommend.manual'))
+      }
+      const item = items[index]
+      const gain = Number.isFinite(item.informationGain)
+        ? t('recommend.gain', { bits: item.informationGain.toFixed(2) })
+        : t('recommend.noGain')
+      return h(React.Fragment, null,
+        h('div', { className: 'dshq-recommend-body', 'aria-live': 'polite', 'aria-atomic': true },
+          h('div', { className: 'dshq-recommend-name' },
+            h(MathText, { text: item.deckTitle || item.deckId, t, inline: true }),
+            h('span', { className: 'dshq-tag' }, t('recommend.question', { n: item.questionIndex + 1 })),
+            h('span', { className: 'dshq-learning-section-note' },
+              t('recommend.position', { n: index + 1, total: items.length }))),
+          h('div', { className: 'dshq-recommend-meta' },
+            item.subject ? h('span', null, item.subject) : null,
+            h('span', null, t('recommend.skill'), ' ', item.knowledgeId),
+            h('span', null, t(item.verificationTarget ? 'recommend.targeted' : 'recommend.general'))),
+          h('p', null, t('recommend.reason.' + item.reason))),
+        h('div', { className: 'dshq-learning-actions' },
+          h('button', {
+            type: 'button', className: 'dshq-button is-primary',
+            disabled: typeof onOpenQuestion !== 'function',
+            onClick: () => onOpenQuestion(item.deckId, item.questionId),
+          }, t('recommend.start')),
+          items.length > 1 ? h('button', {
+            type: 'button', className: 'dshq-button',
+            onClick: () => setIndex(previous => (previous + 1) % items.length),
+          }, t('recommend.another')) : null),
+        h('details', { className: 'dshq-recommend-details' },
+          h('summary', null, t('recommend.details')),
+          h('p', null, gain, ' ', t('recommend.limits'))))
+    }
+
     function learningReviewRow(row, selected, onToggle, t) {
       const id = row.knowledgeId
       const checked = selected.has(id)
@@ -8396,7 +8925,7 @@ function MermaidDiagram({ code, t }) {
       }
 
       return h('section', { className: 'dshq-learning-section dshq-review' },
-        h('h3', { className: 'dshq-learning-section-title' }, t('review.title')),
+        h('h3', { className: 'dshq-learning-section-title' }, t('review.dashboardTitle')),
         h('p', { className: 'dshq-learning-section-note' }, t('review.limits')),
         h('p', { className: 'dshq-learning-section-note' }, t('review.exclusions', counts)),
         counts.future ? h('p', { className: 'dshq-learning-section-note' },
@@ -8543,11 +9072,18 @@ function MermaidDiagram({ code, t }) {
      * is pure presentation plus local view state (period, sort, pagination,
      * copy/clear status).  It never touches storage itself.
      */
-    function LearningDashboard({ attempts, decks, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
+    function LearningDashboard({ attempts, decks, answers, excludedKeys, quality, t, historyError, historyNotice, canClear, onBack, onOpenQuestion, onClearHistory }) {
       const now = Date.now()
       const safeAttempts = Array.isArray(attempts) ? attempts : []
       const safeDecks = Array.isArray(decks) ? decks : []
       const [period, setPeriod] = useState('all')
+      const subjects = useMemo(() => groupDecks(safeDecks).map(group => group.key), [safeDecks])
+      const [selectedSubject, setSelectedSubject] = useState(null)
+      const recommendationSubject = subjects.length > 1 && subjects.includes(selectedSubject)
+        ? selectedSubject : null
+      useEffect(() => {
+        if (recommendationSubject !== selectedSubject) setSelectedSubject(null)
+      }, [recommendationSubject, selectedSubject])
       const [topicSort, setTopicSort] = useState('weakness')
       const [topicLimit, setTopicLimit] = useState(20)
       const [historyLimit, setHistoryLimit] = useState(30)
@@ -8576,8 +9112,12 @@ function MermaidDiagram({ code, t }) {
         period,
         topicSort,
         decks: safeDecks,
+        answers,
+        excludedKeys,
+        recommendationSubject,
       })
       useReviewRefresh(view.student.refreshAt)
+      const suggestions = view.recommendations.slice(0, 3)
       const summary = view.summary
       const topics = Array.isArray(view.topics) ? view.topics : []
       const misconceptions = Array.isArray(view.misconceptions) ? view.misconceptions : []
@@ -8828,7 +9368,24 @@ function MermaidDiagram({ code, t }) {
       return h('div', { className: 'dshq-notebook dshq-learning' },
         topbar,
         warnings,
+        h('section', { className: 'dshq-learning-section dshq-recommend' },
+          h('div', { className: 'dshq-learning-section-head' },
+            h('h3', { className: 'dshq-learning-section-title' }, t('recommend.title')),
+            subjects.length > 1 ? h('label', { className: 'dshq-recommend-subject' },
+              t('recommend.subject'),
+              h('select', {
+                // Use indices so an empty subject stays distinct from "all".
+                value: recommendationSubject === null ? '' : String(subjects.indexOf(recommendationSubject)),
+                onChange: event => setSelectedSubject(subjects[event.target.value] ?? null),
+              }, h('option', { value: '' }, t('recommend.all')),
+              subjects.map((subject, i) => h('option', { key: subject, value: String(i) },
+                subject || t('folder.uncategorized'))))) : null),
+          h(LearningRecommendation, {
+            key: JSON.stringify([recommendationSubject, suggestions.map(item => [item.deckId, item.questionId])]),
+            items: suggestions, canRequest: view.student.rows.length > 0, onOpenQuestion, t,
+          })),
         !isEmpty && view.student ? h(LearningReview, { student: view.student, attempts, decks, t }) : null,
+        quality ? h(ItemQualityPanel, { quality, t }) : null,
         periodButtons,
         isEmpty
           ? emptyState
@@ -8884,6 +9441,8 @@ function MermaidDiagram({ code, t }) {
       const [confidence, setConfidence] = useState(null)
       const [historyRead] = useState(() => readHistory())
       const [history, setHistory] = useState(() => (Array.isArray(historyRead?.attempts) ? historyRead.attempts : []))
+      const [historyEvents, setHistoryEvents] = useState(() => historyRead.events ?? [])
+      const [ratingFailure, setRatingFailure] = useState(null)
       const [historyError, setHistoryError] = useState(() => {
         if (historyRead?.status === 'unavailable') return t('analytics.historyUnavailable')
         if (historyRead?.status === 'corrupt') return t('analytics.historyCorrupt')
@@ -9013,10 +9572,9 @@ function MermaidDiagram({ code, t }) {
         let done = 0
         let total = 0
         for (const deck of group.decks) {
-          const state = answers[deck.id] ?? {}
           for (const item of deck.questions) {
             total += 1
-            if (state[item.id] !== undefined) done += 1
+            if (storedQuizAnswer(answers, deck.id, item.id) !== undefined) done += 1
           }
         }
         return { ...group, done, total }
@@ -9051,16 +9609,63 @@ function MermaidDiagram({ code, t }) {
           : null)
       const displayIndex = queue ? queue.index : qi
       const displayTotal = queue ? queueItems.length : (currentDeck ? currentDeck.questions.length : 0)
-      const deckAnswers = currentDeck ? (answers[currentDeck.id] ?? {}) : {}
-      const activeAnswers = practiceDeck ? (answers[practiceDeck.id] ?? {}) : {}
-      const picked = question && activeAnswers[question.id] !== undefined ? activeAnswers[question.id] : null
+      const picked = question ? storedQuizAnswer(answers, practiceDeck.id, question.id) ?? null : null
+      // Only hash the entire catalogue on the dashboard. The practice page
+      // needs feedback for at most one visible, answered question.
+      const quality = useMemo(() => {
+        if (view === 'analytics') return buildItemQuality(decks, history, historyEvents)
+        if (view !== 'practice' || picked === null || !question) return null
+        return buildItemQuality([{ ...practiceDeck, questions: [question] }], [], historyEvents)
+      }, [view, decks, practiceDeck, question, picked, history, historyEvents])
+
+      function acceptAppend(appended, feedback = false) {
+        historyRef.current = appended.attempts
+        setHistory(appended.attempts)
+        setHistoryEvents(appended.events)
+        const notices = feedback ? [t('quality.saved')] : []
+        if (appended.migrated) notices.push(t('analytics.historyMigrated'))
+        if (appended.recovered || (!appended.migrated && appended.backup)) {
+          notices.push(t('analytics.historyBackedUp'))
+        }
+        const prunedBy = appended.prunedBy
+        if (prunedBy) {
+          if (prunedBy.count > 0) notices.push(t('analytics.historyPruned', { n: prunedBy.count }))
+          if (prunedBy.bytes > 0) notices.push(t('analytics.historyPrunedBytes', { n: prunedBy.bytes }))
+        } else if (appended.pruned > 0 && !appended.quotaRetry) {
+          notices.push(t('analytics.historyPruned', { n: appended.pruned }))
+        }
+        if (appended.quotaRetry) {
+          // The quota message describes how many events survived, not how
+          // many were dropped (the old code passed the dropped count).
+          notices.push(t('analytics.historyQuota', { n: appended.events.length }))
+        }
+        // Always replace the old notice: a clean append must not keep a
+        // stale prune/corruption warning from an earlier submission.
+        setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
+        if (!feedback) setHistoryError(null)
+        setRatingFailure(null)
+      }
+
+      function rateQuestion(rating) {
+        if (picked === null || !question || !practiceDeck) return
+        const result = appendQualityFeedback({ deck: practiceDeck, question, rating }, { details: true })
+        if (!result.ok) {
+          const saved = t('quality.saved')
+          setHistoryNotice(previous => previous?.startsWith(saved)
+            ? previous.slice(saved.length).trim() || null : previous)
+          setRatingFailure(questionKey)
+          return
+        }
+        acceptAppend(result, true)
+      }
+
       const multi = question ? isMultiAnswer(question) : false
       const questionKey = question && practiceDeck ? `${practiceDeck.id}::${question.id}` : null
       const draftPicks = multi && picked === null && draft.key === questionKey ? draft.picks : []
 
       const deckStats = currentDeck
         ? currentDeck.questions.reduce((stats, item) => {
-          const value = deckAnswers[item.id]
+          const value = storedQuizAnswer(answers, currentDeck.id, item.id)
           if (value !== undefined) {
             stats.answered += 1
             if (isCorrectAnswer(item, value)) stats.correct += 1
@@ -9073,7 +9678,7 @@ function MermaidDiagram({ code, t }) {
         ? queue.items.reduce((stats, item) => {
           const resolved = resolveQueueItem(decks, item)
           if (!resolved) return stats
-          const value = answers[resolved.deck.id]?.[item.qid]
+          const value = storedQuizAnswer(answers, resolved.deck.id, item.qid)
           if (value === undefined) return stats
           stats.answered += 1
           if (isCorrectAnswer(resolved.question, value)) stats.correct += 1
@@ -9157,30 +9762,8 @@ function MermaidDiagram({ code, t }) {
           ? appendAttempt(attempt, { details: true })
           : { ok: false, code: 'invalid-attempt', error: 'invalid-attempt' }
         if (appended.ok) {
-          historyRef.current = appended.attempts
-          setHistory(appended.attempts)
           retryKeysRef.current.delete(questionKey)
-          const notices = []
-          if (appended.migrated) notices.push(t('analytics.historyMigrated'))
-          if (appended.recovered || (!appended.migrated && appended.backup)) {
-            notices.push(t('analytics.historyBackedUp'))
-          }
-          const prunedBy = appended.prunedBy
-          if (prunedBy) {
-            if (prunedBy.count > 0) notices.push(t('analytics.historyPruned', { n: prunedBy.count }))
-            if (prunedBy.bytes > 0) notices.push(t('analytics.historyPrunedBytes', { n: prunedBy.bytes }))
-          } else if (appended.pruned > 0 && !appended.quotaRetry) {
-            notices.push(t('analytics.historyPruned', { n: appended.pruned }))
-          }
-          if (appended.quotaRetry) {
-            // The quota message describes how many attempts survived, not how
-            // many were dropped (the old code passed the dropped count).
-            notices.push(t('analytics.historyQuota', { n: appended.attempts.length }))
-          }
-          // Always replace the old notice: a clean append must not keep a
-          // stale prune/corruption warning from an earlier submission.
-          setHistoryNotice(notices.length > 0 ? notices.join(' ') : null)
-          setHistoryError(null)
+          acceptAppend(appended)
         } else {
           // The answer and mistake book still work; just tell the truth about
           // the history write instead of pretending it was persisted.
@@ -9193,8 +9776,7 @@ function MermaidDiagram({ code, t }) {
           }
         }
         setAnswers((previous) => {
-          const deckState = { ...(previous[deck.id] ?? {}) }
-          deckState[item.id] = stored
+          const deckState = { ...(previous[deck.id] ?? {}), [item.id]: stored }
           return { ...previous, [deck.id]: deckState }
         })
         setMistakes((previous) => {
@@ -9425,6 +10007,8 @@ function MermaidDiagram({ code, t }) {
         }
         historyRef.current = []
         setHistory([])
+        setHistoryEvents([])
+        setRatingFailure(null)
         setHistoryError(null)
         setHistoryNotice(null)
         return { ok: true }
@@ -9485,10 +10069,11 @@ function MermaidDiagram({ code, t }) {
           for (const key of [...explanationSeenRef.current]) {
             if (key.startsWith(`${deck.id}::`)) explanationSeenRef.current.delete(key)
           }
-          const purged = purgeDeckHistory(deck.id)
+          const purged = purgeDeckHistory(deck.id, undefined, { details: true })
           if (purged.ok) {
             historyRef.current = purged.attempts
             setHistory(purged.attempts)
+            setHistoryEvents(purged.events)
             const notices = []
             if (purged.migrated) notices.push(t('analytics.historyMigrated'))
             if (purged.recovered || (!purged.migrated && purged.backup)) {
@@ -9550,22 +10135,26 @@ function MermaidDiagram({ code, t }) {
           if (result.status === 'ok' || result.status === 'empty') {
             historyRef.current = result.attempts
             setHistory(result.attempts)
+            setHistoryEvents(result.events)
             const dropped = (result.dropped ?? 0) + (result.duplicates ?? 0)
             setHistoryNotice(dropped > 0 ? t('analytics.historyPartial', { n: dropped }) : null)
             setHistoryError(null)
           } else if (result.status === 'corrupt') {
             historyRef.current = []
             setHistory([])
+            setHistoryEvents([])
             setHistoryNotice(null)
             setHistoryError(t('analytics.historyCorrupt'))
           } else if (result.status === 'unsupported') {
             historyRef.current = []
             setHistory([])
+            setHistoryEvents([])
             setHistoryNotice(null)
             setHistoryError(t('analytics.historyNewer'))
           } else if (result.status === 'unavailable') {
             historyRef.current = []
             setHistory([])
+            setHistoryEvents([])
             setHistoryNotice(null)
             setHistoryError(t('analytics.historyUnavailable'))
           }
@@ -9702,9 +10291,28 @@ function MermaidDiagram({ code, t }) {
         || historyError !== null
         || historyNotice !== null
         || hasHistoryData()
+      // Retrying can clear an answer even though its solution is known.
+      const excludedKeys = new Set()
+      if (view === 'analytics') {
+        // A rating is evidence of exposure even after clearing an answer.
+        // It never counts as a graded observation.
+        for (const event of historyEvents) {
+          const rating = qualityFeedbackFromEvent(event)
+          if (rating) excludedKeys.add(JSON.stringify([rating.deckId, rating.questionId]))
+        }
+        for (const keys of [Object.keys(mistakes), submittedRef.current, retryKeysRef.current, explanationSeenRef.current]) {
+          for (const key of keys) {
+            const parts = splitMistakeKey(key)
+            if (parts) excludedKeys.add(JSON.stringify(parts))
+          }
+        }
+      }
       const analyticsMain = h('main', { className: 'dshq-main', ref: mainRef },
         h(LearningDashboard, {
+          quality,
           attempts: history,
+          answers,
+          excludedKeys,
           decks,
           t,
           historyError,
@@ -9747,8 +10355,7 @@ function MermaidDiagram({ code, t }) {
       }
 
       const renderDeckRow = (deck) => {
-        const state = answers[deck.id] ?? {}
-        const done = deck.questions.reduce((count, item) => (state[item.id] !== undefined ? count + 1 : count), 0)
+        const done = deck.questions.reduce((count, item) => (storedQuizAnswer(answers, deck.id, item.id) !== undefined ? count + 1 : count), 0)
         return h('div', { key: deck.id, className: 'dshq-deck-row' },
           h('button', {
             type: 'button',
@@ -9839,10 +10446,10 @@ function MermaidDiagram({ code, t }) {
           return {
             key: mistakeKey(item.deckId, item.qid),
             question: resolved ? resolved.question : null,
-            value: resolved ? answers[resolved.deck.id]?.[item.qid] : undefined,
+            value: resolved ? storedQuizAnswer(answers, resolved.deck.id, item.qid) : undefined,
           }
         })
-        : currentDeck.questions.map((item) => ({ key: item.id, question: item, value: deckAnswers[item.id] }))
+        : currentDeck.questions.map((item) => ({ key: item.id, question: item, value: storedQuizAnswer(answers, currentDeck.id, item.id) }))
 
       const practiceMain = h('main', { className: 'dshq-main', ref: mainRef },
         h('div', { className: 'dshq-main-inner' },
@@ -9914,6 +10521,18 @@ function MermaidDiagram({ code, t }) {
                     disabled: draftPicks.length < 2,
                     onClick: submitPicks,
                   }, t('quiz.submit')))
+                : null,
+              picked !== null
+                ? h(ItemFeedback, { t, rating: quality?.rows[0]?.rating ?? null, onRate: rateQuestion })
+                : null,
+              picked !== null && ratingFailure === questionKey
+                ? h('p', { role: 'alert', className: 'dshq-alert-line' }, t('quality.failed')) : null,
+              picked !== null && !queue
+                ? h('div', { className: 'dshq-submit-row' },
+                  h('button', {
+                    type: 'button', className: 'dshq-button',
+                    onClick: () => setView('analytics'),
+                  }, h(StatsIcon, { size: 14 }), t('recommend.title')))
                 : null,
               allDone
                 ? h('div', { className: 'dshq-summary' },
