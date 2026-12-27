@@ -12,6 +12,8 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
 
 ## DSH Teacher workspace (development branch, unreleased)
 
+Compare [teaching options](docs/policy.md) against local evidence, choose another activity or opt into a decision log.
+
 Use the [study plan](docs/curriculum.md) to set course goals, a daily time budget, and an editable sequence of activities.
 
 Open [Learning record](docs/learning-memory.md) inside a course to inspect retained evidence, review dates and delayed checks. Your goals and interests are optional and retractable.

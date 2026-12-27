@@ -30,12 +30,13 @@ const OUT = join(ROOT, 'client.js')
  * order because function declarations hoist inside the factory scope.
  */
 const SHARED = [
-  'base.js', 'teacher-notes-locale.js', 'teacher-styles.js', 'teacher-notes-style.js', 'curriculum-locale.js', 'curriculum-style.js', 'memory-locale.js', 'memory-style.js', 'tutorial-locale.js', 'tutorial-style.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js',
+  'base.js', 'teacher-notes-locale.js', 'teacher-styles.js', 'teacher-notes-style.js', 'policy-locale.js', 'policy-style.js', 'curriculum-locale.js', 'curriculum-style.js', 'memory-locale.js', 'memory-style.js', 'tutorial-locale.js', 'tutorial-style.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js',
   'learning-core.js', 'history.js', 'analytics.js', 'diagnosis.js',
   'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js', 'adaptive-selection.js', 'item-quality.js', 'knowledge-graph.js', 'teacher.js',
   'tutorial-engine.js', 'tutorial-store.js', 'tutorial-bridge.js', 'tutorial-lessons.js',
   'memory-profile.js', 'memory-evidence.js', 'memory-actions.js',
   'curriculum-state.js', 'curriculum-store.js', 'curriculum-selector.js',
+  'policy-decision.js', 'policy-log.js',
 ]
 const modules = validateRegistry(registry)
 const FACTORY = ['mermaid.js', 'components.js', ...modules.flatMap(entry => entry.files),

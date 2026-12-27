@@ -142,7 +142,12 @@ function memorySkillRow(knowledgeId, observations, model, review) {
   }
 }
 
-function buildLearningMemory({ course, decks, history, tutorial, now }) {
+function buildLearningMemory(input) {
+  return projectLearningMemory(input).memory
+}
+
+// Keep the per-skill evidence independent of the activity feed's display limit.
+function projectLearningMemory({ course, decks, history, tutorial, now }) {
   if (!tutorialTime(now)) throw new RangeError('Memory replay requires an epoch time')
   const courseId = tutorialCourseKey(course?.id) ? course.id : null
   const assigned = memoryCourseDecks(course, decks)
@@ -169,5 +174,6 @@ function buildLearningMemory({ course, decks, history, tutorial, now }) {
   const rows = [...groups.keys()].sort(learningCoreCompareCodePoints).map(id =>
     memorySkillRow(id, groups.get(id), quiz.model.get(id), quiz.schedule.get(id)))
   const recent = observations.filter(item => item.outcome !== 'practice').slice(-12).reverse()
-  return { rows, recent, coverage: { bounded: true, quiz: quiz.coverage, tutorial: tutor.coverage }, goal: tutor.goal }
+  const memory = { rows, recent, coverage: { bounded: true, quiz: quiz.coverage, tutorial: tutor.coverage }, goal: tutor.goal }
+  return { memory, groups }
 }

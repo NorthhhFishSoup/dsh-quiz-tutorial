@@ -1,6 +1,6 @@
 // Only the user can move a session forward. Loading, previewing a
     // proposal and returning from Quiz are all read-only operations.
-    function TutorialPage({ t, course, decks, objective }) {
+    function TutorialPage({ t, course, decks, objective, suggestedAction }) {
       const tr = (key, args) => t('tutorial.' + key, args)
       const [session, setSession] = useState(null)
       const [saved, setSaved] = useState(false)
@@ -185,6 +185,7 @@
         const materials = course.materials || []
         return h('form', { onSubmit: start, className: 'tut-card' },
           h('h1', null, tr('goal')),
+          suggestedAction ? h('small', null, t('policy.recommended'), ' · ', t('policy.action.' + suggestedAction)) : null,
           h('input', { name: 'goal', defaultValue: objective?.title, disabled: busy, 'aria-label': tr('goal'), required: true, maxLength: 240,
             placeholder: tr('placeholder') }),
           label(tr('topic'), h('input', { name: 'topic', defaultValue: objective?.knowledgeId, disabled: busy, list: 'tut-skills', maxLength: 80 })),
@@ -234,7 +235,9 @@
       }
       function lesson() {
         const legal = tutorialActions(session)
-        const next = tutorialNext(session)
+        const suggested = suggestedAction === 'assess' ? 'verify' : suggestedAction
+        const next = legal.includes(suggested) && suggested !== session.currentStep && session.revision === 1
+          ? suggested : tutorialNext(session)
         const active = session.status === 'active'
         const current = session.currentStep
         const ref = session.materialRefs[0]

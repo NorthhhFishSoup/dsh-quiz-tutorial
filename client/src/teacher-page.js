@@ -6,6 +6,7 @@
       const paths = {
         teacher: 'M2 8l10-5 10 5-10 5L2 8z M6 10v6q6 5 12 0v-6M22 8v8',
         quiz: 'M5 3h14v18H5z M8 8l1.5 1.5L12 7m2 1h2M8 15l1.5 1.5L12 14m2 1h2',
+        policy: 'M12 2L22 12 12 22 2 12zM8 12l3 3 5-6',
         curriculum: 'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 15l2 2 5-5',
         memory: 'M5 4h14v16H5zM3 8h4M3 12h4M3 16h4M10 9h6M10 13h6',
         tutorial: 'M3 4h18v13H9l-5 4v-4H3z M7 9h10M7 13h6',
@@ -130,11 +131,11 @@
       function open(id, target = null, all = false) {
         setModule({ id, target, course: all ? null : course, decks: all ? data?.decks || [] : scope })
       }
-      function launch(id, objective, target = null) {
-        setModule({ id, course, decks: scope, objective, target, fromPlan: true })
+      function launch(id, objective, target = null, action = null) {
+        setModule({ id, course, decks: scope, objective, target, fromPlan: module.id, action })
       }
       function leave() {
-        if (module?.fromPlan) return open('curriculum')
+        if (module?.fromPlan) return open(module.fromPlan)
         setModule(null)
         load()
       }
@@ -148,13 +149,14 @@
         const panel = h(Panel, {
           t, course: module.course, decks: module.decks, onBack: leave,
           ...(module.target ? { initialTarget: module.target } : {}),
-          ...(module.id === 'curriculum' ? { onLaunch: launch } : {}),
+          ...(['curriculum', 'policy'].includes(module.id) ? { onLaunch: launch, onPlan: () => open('curriculum') } : {}),
+          ...(module.action ? { suggestedAction: module.action } : {}),
           ...(module.objective ? { objective: module.objective, verificationTopic: module.objective.knowledgeId } : {}),
         })
         if (module.id === 'quiz') return panel
         return h('div', { className: 'dsht-shell' },
           h('nav', { className: 'dsht-bar dsht-controls', 'aria-label': t('teacher.modules') },
-            button(module.fromPlan ? t('teacher.curriculum') : module.course?.title || t('teacher.return'), leave, back, 'dsht-link'),
+            button(module.fromPlan ? t('teacher.' + module.fromPlan) : module.course?.title || t('teacher.return'), leave, back, 'dsht-link'),
             h('div', { className: 'dsht-actions' }, available.map(item =>
               button(t(item.labelKey), () => open(item.id), null, '', {
                 key: item.id, 'aria-current': item.id === module.id ? 'page' : undefined,
@@ -252,10 +254,11 @@
               h('div', { className: 'dsht-heading dsht-tools-heading' },
                 h('h2', null, t('teacher.modules')),
                 h('div', { className: 'dsht-actions' },
+                  button(t('teacher.policy'), () => open('policy'), h(TeacherIcon, { name: 'policy' }), 'dsht-link'),
                   button(t('teacher.curriculum'), () => open('curriculum'), h(TeacherIcon, { name: 'curriculum' }), 'dsht-link'),
                   button(t('teacher.memory'), () => open('memory'), h(TeacherIcon, { name: 'memory' }), 'dsht-link'))),
               h('div', { className: 'dsht-grid dsht-tools' },
-                available.filter(item => !['memory', 'curriculum'].includes(item.id)).map(item => h('button', {
+                available.filter(item => !['memory', 'curriculum', 'policy'].includes(item.id)).map(item => h('button', {
                   type: 'button', key: item.id, className: 'dsht-card', onClick: () => open(item.id),
                 }, h('span', { className: 'dsht-card-top' },
                   h('span', { className: 'dsht-icon', 'data-module': item.id }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),

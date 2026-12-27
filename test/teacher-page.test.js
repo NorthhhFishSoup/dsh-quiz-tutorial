@@ -109,7 +109,11 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     const node = component(page(), 'CurriculumPage')
     return render(node.type, node.props)
   }
-  return { t, calls, memory, page, form, click, tutorial, record, planner }
+  function policy() {
+    const node = component(page(), 'PolicyPage')
+    return render(node.type, node.props)
+  }
+  return { t, calls, memory, page, form, click, tutorial, record, planner, policy }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -136,6 +140,13 @@ test('course navigation preserves legacy answers and history, scopes suggestions
     quiz.props.onBack()
     await settle()
     assert.equal(calls.length, 2)
+    click('teacher.policy')
+    const policy = component(page(), 'PolicyPage')
+    assert.equal(policy.props.course.id, 'os')
+    policy.props.onLaunch('tutorial', { title: 'Mutex', knowledgeId: 'os.mutex', materialId: null }, null, 'ask')
+    assert.equal(component(page(), 'TutorialPage').props.suggestedAction, 'ask')
+    component(page(), 'TutorialPage').props.onBack()
+    assert.ok(component(page(), 'PolicyPage'))
     click('teacher.curriculum')
     const planner = component(page(), 'CurriculumPage')
     assert.equal(planner.props.course.id, 'os')
@@ -381,4 +392,63 @@ test('course plan opens a goal, permits manual progress and undo, and rejects st
     assert.ok(textContent(planner()).includes(t('curriculum.stale')))
     assert.equal(memory.peek(HISTORY_KEY), null)
   }
+})
+
+test('policy respects live course scope and falls back to no log for future data', async () => {
+  const planKey = 'dsh-teacher:curriculum:v1'
+  const logKey = 'dsh-teacher:policy:v1'
+  const plan = { schemaVersion: 1, courseId: 'os', revision: 1, updatedAt: 1, minutes: 30,
+    objectives: [{ id: 'a', knowledgeId: 'os.first', title: 'Paging', state: 'pending',
+      materialId: null, activity: 'quiz' }], relations: [], undo: null }
+  for (const language of ['zh', 'en']) {
+    const makeData = () => {
+      const data = fixture()
+      data.decks[0].questions[0].variant = { type: 'transfer' }
+      return data
+    }
+    let data = makeData()
+    const initial = { [ACTIVE]: 'os', [planKey]: JSON.stringify({ schemaVersion: 1, plans: [plan] }) }
+    const { policy, page, memory, click, t } = mount({ initial, language, respond: () => data })
+    await settle()
+    click('teacher.policy')
+    const control = id => elements(policy(), 'button').find(n => n.props['data-policy'] === id)
+    const record = () => elements(policy(), 'input').find(n => n.props.value === 'record')
+    record().props.onChange({ target: { checked: true } })
+    data = makeData()
+    data.decks[0].questions[0].prompt = 'Changed'
+    control('open').props.onClick()
+    await settle()
+    assert.equal(memory.peek(logKey), null)
+    assert.ok(textContent(policy()).includes(t('policy.catalogue')))
+    data = makeData()
+    memory.storage.setItem(logKey, '{"schemaVersion":2}')
+    control('refresh').props.onClick()
+    assert.equal(record().props.checked, false)
+    assert.equal(record().props.disabled, true)
+    control('open').props.onClick()
+    await settle()
+    assert.equal(component(page(), 'QuizPage').props.initialTarget.questionId, 'first')
+    assert.equal(memory.peek(logKey), '{"schemaVersion":2}')
+  }
+})
+
+test('a change to the goal while waiting on a log lock cancels launch', async () => {
+  const key = 'dsh-teacher:curriculum:v1'
+  const plan = { schemaVersion: 1, courseId: 'os', revision: 1, updatedAt: 1, minutes: 30,
+    objectives: [{ id: 'a', knowledgeId: 'os.first', title: 'Paging', state: 'pending',
+      materialId: null, activity: 'tutorial' }], relations: [], undo: null }
+  const raw = JSON.stringify({ schemaVersion: 1, plans: [plan] })
+  let release
+  const locks = { request: (_, run) => new Promise(resolve => { release = () => resolve(run()) }) }
+  const { policy, click, memory, t } = mount({ initial: { [ACTIVE]: 'os', [key]: raw },
+    globals: { navigator: { locks } } })
+  await settle()
+  click('teacher.policy')
+  elements(policy(), 'input').find(n => n.props.value === 'record').props.onChange({ target: { checked: true } })
+  action(policy(), t('policy.open')).props.onClick()
+  await settle()
+  memory.unseed(key)
+  release()
+  await settle()
+  assert.ok(textContent(policy()).includes(t('policy.stale')))
 })
