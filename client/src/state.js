@@ -7,7 +7,7 @@
  * React state.
  *
  * Provides: folderKeyOf, groupDecks, normalizeCollapsedFolders,
- * toggleCollapsedFolder, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
+ * toggleCollapsedFolder, storedQuizAnswer, withoutDeckAnswers, withoutDeckMistakes, readStored, MISTAKE_SEP,
  * mistakeKey, splitMistakeKey, normalizeMistakes, resolveQueueItem, mistakeRows,
  * isMultiAnswer, correctIndexes, toPickIndexes, togglePickIndex, isCorrectAnswer, lettersFor,
  * optionState,
@@ -63,6 +63,12 @@ function toggleCollapsedFolder(collapsed, key) {
   return current.includes(normalized)
     ? current.filter((item) => item !== normalized)
     : [...current, normalized]
+}
+
+// IDs can coincide with inherited object properties.
+function storedQuizAnswer(answers, deckId, questionId) {
+  const state = answers && Object.hasOwn(answers, deckId) ? answers[deckId] : null
+  return state && Object.hasOwn(state, questionId) ? state[questionId] : undefined
 }
 
 function withoutDeckAnswers(answers, deckId) {

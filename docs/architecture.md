@@ -1,6 +1,6 @@
 # Architecture: Learning Core and the Quiz module
 
-This document describes the **implemented** v1.4.0 architecture (unreleased;
+This document describes the **implemented** v1.5.0 architecture (unreleased;
 `package.json` still says `1.2.0` because no release/version change was
 authorized) and the **planned** path to DSH Teacher. The package, plugin
 identity and storage keys are unchanged by this architectural step.
@@ -8,6 +8,10 @@ identity and storage keys are unchanged by this architectural step.
 ## Status at a glance
 
 **Implemented now**
+
+- [Adaptive question selection](adaptive-selection.md) over existing local decks.
+  A pure Quiz selector ranks fresh single-skill tasks using the schedule,
+  unresolved verification targets and expected information gain.
 
 - A [student model and review queue](student-model.md) derived from retained
   observations. Both consumers replay the same evidence independently. The
@@ -43,10 +47,8 @@ identity and storage keys are unchanged by this architectural step.
 - A standalone Learning Core package or module system outside this plugin.
 - Quiz, Tutorial, Knowledge, Student Model, Review, Experiment and Teacher
   Agent modules as separate runtime modules.
-- Adaptive question selection, quality
-  evaluation, a knowledge graph, IRT/DKT/VAE/RL models, information-gain
-  optimization and v2.0 DSH Teacher migration. The v1.3.0 diagnosis states are
-  intentionally not such a model.
+- Item quality evaluation, a knowledge graph, IRT/DKT/VAE/RL models,
+  fitted item parameters, multi-step teaching policies and v2.0 DSH Teacher migration.
 - A generic event bus, plugin registry, IndexedDB/sync backend, or server-side
   learning data route.
 
@@ -62,7 +64,8 @@ No placeholder module or empty directory is created for the planned modules.
 | `client/src/quiz-evidence.js` | Validate flat attempts, assign independent observations and exclusion reasons. | History adapter, Learning Core |
 | `client/src/student-model.js` | Weighted BKT replay over knowledge evidence. | Learning Core |
 | `client/src/review-scheduler.js` | Derive elapsed-day review windows from evidence and an explicit clock. | Learning Core |
-| `client/src/analytics.js` | Assemble period diagnostics and all-time student rows. | Learning Core, diagnosis, evidence adapter, model, scheduler |
+| `client/src/adaptive-selection.js` | Check exposure and novelty, rank independent questions and return metadata only. | Quiz state, evidence and BKT helpers |
+| `client/src/analytics.js` | Assemble period diagnostics, all-time student rows and recommendations. | Learning Core, diagnosis, evidence adapter, model, scheduler, adaptive selection |
 | `client/src/review-request.js` | Format selected summaries for manual copy. | Diagnosis text sanitization |
 | `client/src/diagnosis.js` | Quiz-only evidence derivation, aggregation, review states/plan, related questions and variant-generation request Markdown. Pure; no storage/DOM/network/React. | `history.js` (`questionVersion` for related questions) |
 | `client/src/learning-ui.js` | Presentation: confidence picker, dashboard with diagnosis evidence/copy request, aside. Reads a prebuilt view; never reads storage. | analytics selectors, presentation helpers, React |
@@ -321,7 +324,7 @@ source/type validator and quiz code must not parse its payload.
 - There is no package or plugin rename, no release version change, no new
   runtime dependency, no new Host route/tool, and no network/telemetry.
 
-## Migration path (v1.4.0 implemented; later versions planned)
+## Migration path (v1.5.0 implemented; later versions planned)
 
 1. **v1.3.0 (implemented, unreleased)** — misconception evidence/diagnosis
    states, quiz event v2 snapshots, explicit variant/verification metadata and
@@ -330,8 +333,9 @@ source/type validator and quiz code must not parse its payload.
 2. **v1.4.0 (implemented, unreleased)** — the Quiz adapter converts projected
    events to observations for knowledge tracing and spaced repetition.
    A future tutorial adapter can supply the same observation contract.
-3. **v1.5.0** — adaptive selection reads generic events/analytics and chooses
-   quiz questions through a quiz-owned selector.
+3. **v1.5.0 (implemented, unreleased)** — the Quiz selector joins generic
+   estimates and review windows with quiz-specific exposure and deck metadata.
+   Selecting a recommendation opens normal practice. Only submission writes an event.
 4. **v1.6.0** — question quality evaluation adds quiz-specific event
    validators and analytics; unknown event types remain opaque.
 5. **v1.7.0** — knowledge graph/dependency metadata extends knowledge ids and

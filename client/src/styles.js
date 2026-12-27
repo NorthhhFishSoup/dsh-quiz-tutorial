@@ -823,6 +823,26 @@ const CSS = `
 }
 .dshq-learning-periods { align-items: center; }
 
+.dshq-recommend { border-inline-start: 3px solid var(--dsw-alias-brand-primary); overflow-wrap: anywhere; }
+.dshq-recommend-subject {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0;
+  font-size: 12px; color: var(--dsw-alias-label-secondary);
+}
+.dshq-recommend-subject select {
+  font: inherit; max-width: min(100%, 20ch); min-width: 0; padding: 5px 7px; border-radius: 7px;
+  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1);
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+.dshq-recommend-subject select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.dshq-recommend-body { display: grid; gap: 6px; font-size: 13px; line-height: 1.5; }
+.dshq-recommend-name, .dshq-recommend-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.dshq-recommend-name { font-size: 15px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dshq-recommend-meta, .dshq-recommend-details { font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.dshq-recommend-body p { margin: 0; }
+.dshq-recommend-details p { margin: 6px 0 0; line-height: 1.6; }
+.dshq-recommend-details summary { cursor: pointer; width: fit-content; }
+.dshq-recommend-details summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+
 .dshq-review-list { list-style: none; padding: 0; margin: 0; }
 .dshq-review-row {
   display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;

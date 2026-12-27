@@ -32,6 +32,11 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
 
 ## What it does
 
+- **Recommended next question (v1.5.0, unreleased)**: open Learning or use the shortcut
+  after answering. Filter by subject, inspect the rationale and switch between suggestions
+  from your local decks. Manual navigation and mistake review remain available.
+  See [selection policy and examples](docs/adaptive-selection.md).
+
 - **Decks**: the sidebar groups decks into collapsible course folders by `subject` (Networks,
   Machine Learning, …); an empty subject lands in Uncategorized. Every deck is generated for the
   review context via `/skill dsh-quiz` / `quiz_save_deck` (any subject), or written by the user.

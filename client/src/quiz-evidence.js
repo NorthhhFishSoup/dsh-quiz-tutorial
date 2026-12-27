@@ -4,13 +4,18 @@
  * lookup: editing a question cannot retroactively relabel an observation.
  */
 
+// Selection and replay must agree about what can count as a fresh task.
+function quizNovelVariant(type) {
+  return ['structural', 'inverse', 'counterexample', 'transfer'].includes(type)
+}
+
 function deriveQuizEvidence(attempts, now = Infinity) {
   const evidence = []
   const counts = { untagged: 0, excluded: 0, invalid: 0, duplicate: 0, multi: 0 }
   const seen = new Set()
   const ordered = []
   let firstFutureAt = null
-  let future = 0
+  const futureAttempts = []
   for (const raw of Array.isArray(attempts) ? attempts : []) {
     const attempt = normalizeAttempt(raw)
     // Only canonical flat v1/v2 projections. In particular, do not silently
@@ -26,7 +31,7 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     }
     seen.add(attempt.id) // first retained event wins, as in parseHistory
     if (attempt.submittedAt > now) {
-      future++
+      futureAttempts.push(attempt)
       firstFutureAt = Math.min(firstFutureAt ?? Infinity, attempt.submittedAt)
       continue
     }
@@ -50,7 +55,7 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     const multi = attempt.knowledgeIds.length > 1
     if (multi) counts.multi++
     const variantType = attempt.variant?.type ?? null
-    const novel = ['structural', 'inverse', 'counterexample', 'transfer'].includes(variantType)
+    const novel = quizNovelVariant(variantType)
     let reason = 'independent'
     if (multi) reason = 'multi-knowledge'
     else if (attempt.explanationViewedBefore) reason = 'explanation-viewed'
@@ -89,5 +94,8 @@ function deriveQuizEvidence(attempts, now = Infinity) {
     }
     if (reason !== 'independent') counts.excluded++
   }
-  return { evidence, counts, retained: ordered, firstFutureAt, future }
+  // Even an attempt with a clock ahead of ours exposes the answer. It can
+  // disqualify a recommendation without advancing the model or the schedule.
+  const exposures = futureAttempts.length ? ordered.concat(futureAttempts) : ordered
+  return { evidence, counts, retained: ordered, exposures, firstFutureAt, future: futureAttempts.length }
 }

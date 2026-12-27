@@ -26,14 +26,20 @@
 
 // Replay retained observations once for both long-term views. A dashboard
 // period must never erase a previous exposure or restart a review interval.
-function buildStudentReviewView(attempts, now) {
-  const { evidence, counts, retained, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
+function buildQuizStudyContext(attempts, now, diagnosisPolicy) {
+  const unresolvedIds = new Set()
+  const { evidence, counts, retained, exposures, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
   const models = new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row]))
   // Rank only the IDs already attributed to this skill. Use the full history
   // here so the three-target request limit favors unresolved misconceptions.
-  if (evidence.some(item => item.misconceptionIds.length)) {
-    const aggregates = aggregateMisconceptions(deriveMisconceptionEvidence(retained))
-    const { targets } = buildMisconceptionReviewPlan(aggregates)
+  // Older questions may carry misconception IDs without a knowledge tag.
+  // They can guide verification, but must never create a BKT estimate.
+  if (retained.some(item => !item.isCorrect && item.misconceptionIds.length)) {
+    const aggregates = aggregateMisconceptions(deriveMisconceptionEvidence(retained), diagnosisPolicy)
+    const { targets } = buildMisconceptionReviewPlan(aggregates, diagnosisPolicy)
+    for (const target of targets) {
+      if (target.state !== 'improving') unresolvedIds.add(target.id)
+    }
     const rank = new Map(targets.map((target, index) => [target.id, index]))
     for (const model of models.values()) {
       model.misconceptionReferences.sort((a, b) =>
@@ -51,7 +57,11 @@ function buildStudentReviewView(attempts, now) {
     const boundary = row.nextReviewAt + (row.status === 'due' ? REVIEW_DAY_MS : 0)
     refreshAt = Math.min(refreshAt ?? Infinity, boundary)
   }
-  return { rows, counts: { ...counts, future }, refreshAt }
+  return { student: { rows, counts: { ...counts, future }, refreshAt }, unresolvedIds, exposures }
+}
+
+function buildStudentReviewView(attempts, now) {
+  return buildQuizStudyContext(attempts, now).student
 }
 
 function analyticsIsAttempt(value) {
@@ -809,7 +819,9 @@ function analyticsCompareHistoryAttempts(left, right) {
  * storage or duplicates ordering rules.
  *
  * options: { now = Date.now(), period = 'all', topicSort = 'weakness', decks = [],
- * diagnosisPolicy }.
+ * diagnosisPolicy, answers, excludedKeys, recommendationSubject = null }.
+ * - Recommendation eligibility uses all valid exposures, regardless of
+ *   the selected period. A subject filter only narrows the candidate pool.
  * The flat attempts are validated first; invalid input yields empty arrays.
  * - `filtered` is `attempts` in the selected period.
  * - `summary` and `topics` choose first attempts from the full validated
@@ -824,7 +836,7 @@ function analyticsCompareHistoryAttempts(left, right) {
  * - `isEmpty` reflects the full validated history, not the period slice.
  *
  * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
- * diagnosis, student, historyRows, isEmpty }`; nothing is mutated.
+ * diagnosis, student, recommendations, historyRows, isEmpty }`; nothing is mutated.
  */
 function buildQuizDashboardView(attempts, options = {}) {
   const {
@@ -832,6 +844,9 @@ function buildQuizDashboardView(attempts, options = {}) {
     period = 'all',
     topicSort = 'weakness',
     decks = [],
+    answers,
+    excludedKeys,
+    recommendationSubject = null,
     diagnosisPolicy,
   } = options || {}
   const safeAttempts = analyticsValidAttempts(attempts)
@@ -846,6 +861,11 @@ function buildQuizDashboardView(attempts, options = {}) {
     ...(diagnosisPolicy !== undefined ? { policy: diagnosisPolicy } : {}),
   })
   const historyRows = filtered.slice().sort(analyticsCompareHistoryAttempts)
+  const { student, unresolvedIds, exposures } = buildQuizStudyContext(attempts, now, diagnosisPolicy)
+  const recommendations = selectAdaptiveQuestions({
+    decks, attempts: exposures, answers, excludedKeys, student, unresolvedIds,
+    subject: recommendationSubject,
+  })
   return {
     attempts: safeAttempts,
     filtered,
@@ -854,7 +874,8 @@ function buildQuizDashboardView(attempts, options = {}) {
     topics,
     misconceptions,
     diagnosis,
-    student: buildStudentReviewView(attempts, now),
+    student,
+    recommendations,
     historyRows,
     isEmpty: safeAttempts.length === 0,
   }
