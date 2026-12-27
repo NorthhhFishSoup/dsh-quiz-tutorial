@@ -24,6 +24,36 @@
 //     safe defaults, so a partially normalized legacy record can never produce
 //     NaN. Non-quiz and malformed entries never count as attempts.
 
+// Replay retained observations once for both long-term views. A dashboard
+// period must never erase a previous exposure or restart a review interval.
+function buildStudentReviewView(attempts, now) {
+  const { evidence, counts, retained, firstFutureAt, future } = deriveQuizEvidence(attempts, now)
+  const models = new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row]))
+  // Rank only the IDs already attributed to this skill. Use the full history
+  // here so the three-target request limit favors unresolved misconceptions.
+  if (evidence.some(item => item.misconceptionIds.length)) {
+    const aggregates = aggregateMisconceptions(deriveMisconceptionEvidence(retained))
+    const { targets } = buildMisconceptionReviewPlan(aggregates)
+    const rank = new Map(targets.map((target, index) => [target.id, index]))
+    for (const model of models.values()) {
+      model.misconceptionReferences.sort((a, b) =>
+        (rank.get(a) ?? rank.size) - (rank.get(b) ?? rank.size))
+    }
+  }
+  const rows = buildReviewSchedule(evidence, now).map(({ policyVersion, ...review }) => ({
+    ...models.get(review.knowledgeId),
+    ...review,
+    schedulePolicyVersion: policyVersion,
+  }))
+  let refreshAt = firstFutureAt
+  for (const row of rows) {
+    if (row.status !== 'upcoming' && row.status !== 'due') continue
+    const boundary = row.nextReviewAt + (row.status === 'due' ? REVIEW_DAY_MS : 0)
+    refreshAt = Math.min(refreshAt ?? Infinity, boundary)
+  }
+  return { rows, counts: { ...counts, future }, refreshAt }
+}
+
 function analyticsIsAttempt(value) {
   return value !== null && typeof value === 'object'
     && typeof value.deckId === 'string' && value.deckId !== ''
@@ -794,7 +824,7 @@ function analyticsCompareHistoryAttempts(left, right) {
  * - `isEmpty` reflects the full validated history, not the period slice.
  *
  * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
- * diagnosis, historyRows, isEmpty }`; nothing is mutated.
+ * diagnosis, student, historyRows, isEmpty }`; nothing is mutated.
  */
 function buildQuizDashboardView(attempts, options = {}) {
   const {
@@ -824,6 +854,7 @@ function buildQuizDashboardView(attempts, options = {}) {
     topics,
     misconceptions,
     diagnosis,
+    student: buildStudentReviewView(attempts, now),
     historyRows,
     isEmpty: safeAttempts.length === 0,
   }

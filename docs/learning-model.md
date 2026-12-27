@@ -1,5 +1,11 @@
 # Learning model and local history
 
+The v1.4 [student model and schedule](student-model.md) are derived from the
+full retained flat projection. `buildQuizDashboardView(...).student` contains
+the joined model and schedule rows plus exclusion counts. Period filters still
+apply to statistics and misconception diagnosis. There are no new storage keys,
+event versions or migrations. Replaying or copying a request creates no event.
+
 This is the reference for the v1.2.0 learning-history feature and the v1.3.0
 evidence/event-v2 extensions (unreleased): how an attempt is defined, how the
 derived statistics and misconception evidence are computed, and how the local

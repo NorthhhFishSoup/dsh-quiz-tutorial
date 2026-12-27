@@ -621,6 +621,109 @@
       return { current, copy, copyRequest, reset: () => setEntry(null) }
     }
 
+    function learningReviewRow(row, selected, onToggle, t) {
+      const id = row.knowledgeId
+      const checked = selected.has(id)
+      const percent = Math.round(row.masteryEstimate * 100)
+      const estimate = !Number.isFinite(row.masteryEstimate) ? null
+        : percent === 100 ? '>99%' : percent === 0 ? '<1%' : percent + '%'
+      const status = row.evidenceStatus === 'estimated' ? '' : t('review.' + row.evidenceStatus)
+      const time = value => formatTime(value) || t('review.none')
+      return h('li', { key: id },
+        h('label', { className: 'dshq-review-row' },
+          h('input', {
+            type: 'checkbox', checked, disabled: !checked && selected.size >= REVIEW_REQUEST_LIMIT,
+            onChange: () => onToggle(id),
+          }),
+          h('span', { className: 'dshq-review-data' },
+            h('span', { className: 'dshq-review-head' },
+              h('strong', null, id),
+              row.subject ? h('span', null, row.subject) : null,
+              h('span', { className: 'dshq-tag is-' + row.status }, t('review.' + row.status))),
+            h('span', { className: 'dshq-review-head' },
+              learningMetric('estimate', t('review.estimate'), [estimate, status].filter(Boolean).join(' · ')),
+              learningMetric('evidence', t('review.independent'), row.independentEvidenceCount),
+              learningMetric('last', t('review.last'), time(row.lastObservedAt)),
+              learningMetric('success', t('review.success'), time(row.lastIndependentSuccessAt))),
+            row.misconceptionReferences.length
+              ? h('span', null, t('review.misconceptions'), ' ', row.misconceptionReferences.join(', ')) : null,
+            h('span', null, t('review.next', { time: time(row.nextReviewAt) }),
+              ' · ', t('review.reason.' + row.reviewReason, { stage: row.stage })))))
+    }
+
+    // Keep selection and pagination local. Selecting a row must not replay
+    // history or change the dashboard's independent 7/30-day statistics.
+    function LearningReview({ student, attempts, decks, t }) {
+      const { rows, counts } = student
+      const [filter, setFilter] = useState('all')
+      const [page, setPage] = useState(0)
+      const [selection, setSelection] = useState(null)
+      useEffect(() => {
+        if (selection && selection.data !== attempts) setSelection(null)
+      }, [selection, attempts])
+      const selected = selection?.data === attempts ? selection.ids : new Set()
+      const chosen = rows.filter(row => selected.has(row.knowledgeId))
+      const language = learningLanguage(t)
+      // A newly eligible observation can change the request counts even
+      // when the selected skills stay in the same review queue.
+      const copy = useLearningCopy(attempts, decks, language,
+        student.refreshAt + ':' + chosen.map(row => row.knowledgeId + ':' + row.status).join(','))
+      const pageSize = 5
+      const filtered = filter === 'all' ? rows : rows.filter(row => row.status === filter)
+      const pages = Math.ceil(filtered.length / pageSize)
+      const index = Math.max(0, Math.min(pages - 1, page))
+      const shown = filtered.slice(index * pageSize, (index + 1) * pageSize)
+
+      function toggle(id) {
+        const ids = new Set(selected)
+        if (ids.has(id)) ids.delete(id)
+        else if (ids.size < REVIEW_REQUEST_LIMIT) ids.add(id)
+        copy.reset()
+        setSelection({ data: attempts, ids })
+      }
+
+      return h('section', { className: 'dshq-learning-section dshq-review' },
+        h('h3', { className: 'dshq-learning-section-title' }, t('review.title')),
+        h('p', { className: 'dshq-learning-section-note' }, t('review.limits')),
+        h('p', { className: 'dshq-learning-section-note' }, t('review.exclusions', counts)),
+        counts.future ? h('p', { className: 'dshq-learning-section-note' },
+          t('review.future', { n: counts.future })) : null,
+        counts.multi ? h('p', { className: 'dshq-learning-section-note' }, t('review.multi')) : null,
+        rows.length === 0 ? h('p', { className: 'dshq-learning-empty-note' }, t('review.noIds')) :
+          h(React.Fragment, null,
+            h('div', { className: 'dshq-filters' },
+              ['all', 'overdue', 'due', 'upcoming', 'diagnostic'].map(key => h('button', {
+                key, type: 'button', 'aria-pressed': filter === key,
+                className: 'dshq-filter' + (filter === key ? ' is-active' : ''),
+                onClick: () => { setFilter(key); setPage(0) },
+              }, t('review.' + key), ' · ', String(key === 'all' ? rows.length
+                : rows.filter(row => row.status === key).length)))),
+            shown.length ? h('ul', { className: 'dshq-review-list' },
+              shown.map(row => learningReviewRow(row, selected, toggle, t)))
+              : h('p', { className: 'dshq-learning-empty-note' }, t('review.empty')),
+            pages > 1 ? h('div', { className: 'dshq-learning-more' },
+              h('button', { type: 'button', className: 'dshq-button', disabled: index === 0,
+                onClick: () => setPage(index - 1) }, t('review.prev')),
+              h('span', { role: 'status' }, t('review.page', { n: index + 1, total: pages })),
+              h('button', { type: 'button', className: 'dshq-button', disabled: index + 1 === pages,
+                onClick: () => setPage(index + 1) }, t('review.more'))) : null,
+            h('p', { className: 'dshq-learning-section-note' }, t('review.hint', { n: REVIEW_REQUEST_LIMIT })),
+            chosen.length ? h('p', { className: 'dshq-learning-section-note' },
+              t('review.selected'), ' ', chosen.map(row => row.knowledgeId).join(', ')) : null,
+            h('div', { className: 'dshq-learning-actions' },
+              h('button', {
+                type: 'button', className: 'dshq-button is-primary', disabled: !chosen.length,
+                onClick: () => copy.copy(buildReviewGenerationRequest(chosen, { language })),
+              }, t('review.copy')),
+              chosen.length ? h('button', { type: 'button', className: 'dshq-button',
+                onClick: () => { copy.reset(); setSelection(null) } }, t('review.clear')) : null),
+            copy.current?.ok === true
+              ? h('p', { className: 'dshq-learning-status is-ok', role: 'status' }, t('review.copied')) : null,
+            copy.current?.ok === false ? h(React.Fragment, null,
+              h('p', { className: 'dshq-learning-status is-error', role: 'alert' }, t('review.failed')),
+              h('pre', { className: 'dshq-summary-preview', tabIndex: 0, readOnly: true }, copy.current.text)) : null))
+    }
+
     function learningTopicRow(row, t) {
       const subject = learningTextOr(row.subject, t('analytics.untaggedSubject'))
       const topic = learningTextOr(row.topic, t('analytics.untaggedTopic'))
@@ -705,6 +808,23 @@
             : null))
     }
 
+    // Ask the selector for a fresh view at its next boundary or on return
+    // from a suspended tab. Re-arm after a capped timeout or a clock change.
+    function useReviewRefresh(refreshAt) {
+      const [revision, setRevision] = useState(0)
+      useEffect(() => {
+        const refresh = () => setRevision(previous => previous + 1)
+        const timer = Number.isFinite(refreshAt)
+          ? window.setTimeout(refresh, Math.min(2147483647, Math.max(0, Math.ceil(refreshAt - Date.now()))))
+          : null
+        window.addEventListener('focus', refresh)
+        return () => {
+          if (timer !== null) window.clearTimeout(timer)
+          window.removeEventListener('focus', refresh)
+        }
+      }, [refreshAt, revision])
+    }
+
     /**
      * The learning dashboard.  Attempts are already normalized; this component
      * is pure presentation plus local view state (period, sort, pagination,
@@ -744,6 +864,7 @@
         topicSort,
         decks: safeDecks,
       })
+      useReviewRefresh(view.student.refreshAt)
       const summary = view.summary
       const topics = Array.isArray(view.topics) ? view.topics : []
       const misconceptions = Array.isArray(view.misconceptions) ? view.misconceptions : []
@@ -994,6 +1115,7 @@
       return h('div', { className: 'dshq-notebook dshq-learning' },
         topbar,
         warnings,
+        !isEmpty && view.student ? h(LearningReview, { student: view.student, attempts, decks, t }) : null,
         periodButtons,
         isEmpty
           ? emptyState

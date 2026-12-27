@@ -28,7 +28,11 @@ const OUT = join(ROOT, 'client.js')
  * `state.js` reads `STORAGE_KEY`.  Factory modules may declare functions in any
  * order because function declarations hoist inside the factory scope.
  */
-const SHARED = ['base.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js', 'learning-core.js', 'history.js', 'analytics.js', 'diagnosis.js']
+const SHARED = [
+  'base.js', 'locale.js', 'styles.js', 'text.js', 'math.js', 'state.js',
+  'learning-core.js', 'history.js', 'analytics.js', 'diagnosis.js',
+  'quiz-evidence.js', 'student-model.js', 'review-scheduler.js', 'review-request.js',
+]
 const FACTORY = ['mermaid.js', 'components.js', 'notebook.js', 'learning-ui.js', 'page.js', 'panel.js']
 
 const BANNER = `/**
@@ -43,8 +47,12 @@ const BANNER = `/**
  *   state.js       pure answers/mistakes/hidden helpers
  *   learning-core.js general learning events, store codec, general analytics
  *   history.js     quiz event adapter + versioned local history storage
- *   analytics.js   quiz analytics + Markdown summary
+ *   analytics.js   quiz analytics, dashboard selectors + Markdown summary
  *   diagnosis.js   misconception evidence, review states, generation request
+ *   quiz-evidence.js quiz attempts to knowledge observations
+ *   student-model.js weighted Bayesian observation updates and replay
+ *   review-scheduler.js elapsed-time review windows
+ *   review-request.js local review request formatter
  *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log

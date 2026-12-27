@@ -823,6 +823,23 @@ const CSS = `
 }
 .dshq-learning-periods { align-items: center; }
 
+.dshq-review-list { list-style: none; padding: 0; margin: 0; }
+.dshq-review-row {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 0;
+  font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary);
+  border-top: 1px solid var(--dsw-alias-border-l1); cursor: pointer;
+}
+.dshq-review-row input { margin: 4px 0 0; accent-color: var(--dsw-alias-brand-primary); }
+.dshq-review-row input:focus-visible {
+  outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
+}
+.dshq-review-data { display: grid; gap: 5px; min-width: 0; width: 100%; overflow-wrap: anywhere; }
+.dshq-review-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.dshq-review-head strong { color: var(--dsw-alias-label-primary); }
+.dshq-review-head .dshq-tag { margin-inline-start: auto; }
+.dshq-review-head .is-overdue { color: var(--dsw-alias-state-error-primary); }
+.dshq-review-head .is-due { color: var(--dsw-alias-brand-primary); }
+
 /* Misconception diagnosis evidence, kept inside the existing learning cards. */
 .dshq-learning-diagnosis { align-items: stretch; }
 .dshq-learning-diagnosis-body { flex: 1 1 100%; gap: 6px; }

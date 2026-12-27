@@ -78,6 +78,10 @@ sidebar. If you installed the earlier dev bundle `dsh-quiz`, remove it first
   needs_reassessment states, distinct questions/families and related questions; copy a structured
   variant-generation request per target to a DSH agent. States are local heuristic review hints,
   not scientific diagnosis or mastery; see [docs/cognitive-diagnosis.md](docs/cognitive-diagnosis.md).
+- **Knowledge estimates and spaced review (v1.4.0, unreleased)**: filter by review status,
+  select up to five knowledge IDs and copy a practice request to `/skill dsh-quiz`.
+  Estimates use retained local history and uncalibrated BKT assumptions. They cannot prove
+  mastery. See [policy and examples](docs/student-model.md).
 - **Learning summary**: copy an aggregated Markdown summary from the dashboard and paste it back
   to the DSH agent for a new variant/transfer set. Only aggregates are copied; nothing is uploaded.
   A separate on-demand button copies a target's variant-generation request (with an
