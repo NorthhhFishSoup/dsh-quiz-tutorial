@@ -21,7 +21,7 @@ export const registry = [
   },
   {
     id: 'lab', labelKey: 'teacher.lab', panel: 'LabPage', requiresCourse: false,
-    routePrefix: null, tools: [], skills: [], files: ['teacher-lab.js', 'tlb-page.js', 'coding-page.js', 'lab-page.js'],
+    routePrefix: null, tools: [], skills: [], files: ['teacher-lab.js', 'tlb-page.js', 'coding-page.js', 'peer-page.js', 'lab-page.js'],
   },
   {
     activate: activateTutorial,

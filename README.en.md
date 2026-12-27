@@ -12,6 +12,8 @@ practice decks: question on the left, a **hand-worked solution** on the right, a
 
 ## DSH Teacher workspace (development branch, unreleased)
 
+Try [manual question review](docs/peer-review.md) with a fresh chat and an independent arithmetic check.
+
 Set, pause or clear [course preferences](docs/autonomy.md) for teaching, practice and progress.
 
 Trace page tables and TLBs in [guided labs](docs/guided-labs.md), then practice coding locally.

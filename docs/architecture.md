@@ -413,3 +413,7 @@ The [Lab module](guided-labs.md) selects a versioned descriptor by explicit skil
 ### Learner autonomy
 
 [Course preferences](autonomy.md) use an independent, optional declaration. Policy defaults derive only the order and budget. Existing quizzes, storage formats and review estimates stay unchanged. Scene comparisons share a question and answer state and emit no events. Request generation projects four approved fields only after opt-in.
+
+### Manual question review
+
+[Peer review](peer-review.md) uses the existing teaching skill with bounded, explicit role transitions. The client sends no automatic requests. The independent solver receives the numerical problem only. A response must echo its exact problem, including option order. Replaying a checkpoint revalidates every transition and local calculation. The learner has final approval over a temporary exercise. No Quiz tool, evidence or permissions are added.

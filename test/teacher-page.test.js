@@ -117,7 +117,11 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     const node = component(page(), 'LabPage')
     return render(node.type, node.props)
   }
-  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab }
+  function peer() {
+    const node = component(lab(), 'PeerPage')
+    return render(node.type, node.props)
+  }
+  return { t, calls, memory, page, form, click, tutorial, record, planner, policy, lab, peer }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -586,4 +590,52 @@ test('cross-tab progress visibility updates without discarding the curriculum ed
     assert.ok(editor())
     assert.equal(elements(planner(), 'progress').length, enabled ? 0 : 1)
   }
+})
+
+test('bounded review is course-only, shows disagreements, requires explicit acceptance and keeps Quiz unchanged', async () => {
+  const without = mount()
+  await settle()
+  without.click('teacher.lab')
+  assert.equal(elements(without.lab(), 'button').some(n => n.props['data-lab'] === 'peer'), false)
+  for (const language of ['zh', 'en']) {
+    const { t, click, lab, peer, calls, memory } = mount({ language, initial: { [ACTIVE]: 'os' } })
+    await settle()
+    click('teacher.lab')
+    action(lab(), t('peer.tab')).props.onClick()
+    const control = id => elements(peer(), 'button').find(n => n.props['data-peer'] === id)?.props
+    function press(id) {
+      const button = control(id)
+      assert.ok(button && !button.disabled, id)
+      button.onClick()
+    }
+    const before = memory.stats.writes
+    press('demo')
+    press('submit')
+    press('submit')
+    assert.ok(control('accept').disabled)
+    assert.ok(textContent(peer()).includes(t('peer.issue.draft')))
+    press('revise')
+    press('submit')
+    press('submit')
+    assert.equal(control('revise'), undefined)
+    press('accept')
+    assert.ok(textContent(peer()).includes(t('peer.accepted')))
+    assert.equal(calls.length, 1)
+    assert.equal(memory.stats.writes, before)
+    assert.equal(memory.peek(HISTORY_KEY), null)
+  }
+})
+
+test('a clock rollback does not prevent the learner from cancelling review', async () => {
+  let now = Date.now()
+  const { t, click, lab, peer } = mount({ initial: { [ACTIVE]: 'os' },
+    globals: { Date: class extends Date { static now() { return now } } } })
+  await settle()
+  click('teacher.lab')
+  action(lab(), t('peer.tab')).props.onClick()
+  const press = id => elements(peer(), 'button').find(n => n.props['data-peer'] === id).props.onClick()
+  press('demo')
+  now--
+  press('cancel')
+  assert.ok(textContent(peer()).includes(t('peer.cancelled')))
 })
