@@ -234,3 +234,9 @@ Host 只校验格式，**数值正确性由出题者负责**：
 - 在 dsh 里 `/skill dsh-quiz <主题>`，Agent 会按 [skill.md](../skill.md) 生成并保存；
 - 或手写 JSON 放到 `~/.dsh/dsh-quiz/decks/<id>.json`（文件名务必等于 id），刷新刷题场；
 - 删掉某套题集的 JSON 后刷新刷题场即可移除；页面上的 × 也会删除文件。
+
+## 可选知识地图
+
+题集顶层可选 `knowledgeGraph` 数组，最多 200 个节点。每个节点有稳定 `id`，可带单行纯文本 `label`（最多 100 字）和 `prerequisites`（最多 20 个不同的先修 ID）。保存时会拒绝自环、重复和题集内环路。读取时若仅图无效，会跳过图并提示，题目仍可练习。
+
+[标注示例和跨题集检查](knowledge-graph.md)

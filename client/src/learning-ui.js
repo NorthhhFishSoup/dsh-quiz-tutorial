@@ -82,16 +82,27 @@
         h('p', { className: 'dshq-learning-section-note' }, t('quality.local')))
     }
 
+    function learningPage(rows, page, setPage, t) {
+      const pageSize = 5
+      const pages = Math.ceil(rows.length / pageSize)
+      const current = Math.max(0, Math.min(page, pages - 1))
+      const shown = rows.slice(current * pageSize, (current + 1) * pageSize)
+      const pager = pages > 1 ? h('div', { className: 'dshq-learning-more' },
+          h('button', { type: 'button', className: 'dshq-button', disabled: current === 0,
+            onClick: () => setPage(current - 1) }, t('review.prev')),
+          h('span', { role: 'status' }, t('review.page', { n: current + 1, total: pages })),
+          h('button', { type: 'button', className: 'dshq-button', disabled: current + 1 >= pages,
+            onClick: () => setPage(current + 1) }, t('review.more'))) : null
+      return { shown, pager }
+    }
+
     // Only show the largest repeated count. Revealing the distractor text
     // or option index here would give away answers on a subsequent retry.
     function ItemQualityPanel({ t, quality }) {
       const [page, setPage] = useState(0)
       const { flaggedCount, ratedCount } = quality
       const rows = useMemo(() => quality.rows.filter(row => row.attemptCount || row.rating), [quality])
-      const pageSize = 5
-      const pages = Math.ceil(rows.length / pageSize)
-      const current = Math.max(0, Math.min(page, pages - 1))
-      const shown = rows.slice(current * pageSize, (current + 1) * pageSize)
+      const { shown, pager } = learningPage(rows, page, setPage, t)
       return h('details', { className: 'dshq-quality' },
         h('summary', null, t('quality.title'), ' · ',
           t('quality.counts', { rated: ratedCount, flagged: flaggedCount })),
@@ -109,12 +120,64 @@
               ? h('div', { className: 'dshq-quality-repeat' }, t('quality.repeated', {
                 n: Math.max(...row.distractors.map(item => item.count)),
               })) : null))),
-        pages > 1 ? h('div', { className: 'dshq-learning-more' },
-          h('button', { type: 'button', className: 'dshq-button', disabled: current === 0,
-            onClick: () => setPage(current - 1) }, t('review.prev')),
-          h('span', { role: 'status' }, t('review.page', { n: current + 1, total: pages })),
-          h('button', { type: 'button', className: 'dshq-button', disabled: current + 1 >= pages,
-            onClick: () => setPage(current + 1) }, t('review.more'))) : null)
+        pager)
+    }
+
+    // Search and pagination never replay history. Only the selector chooses
+    // eligible questions. Keep question contents out of the navigation UI.
+    function KnowledgeMap({ graph, questions, onOpenQuestion, t }) {
+      const [query, setQuery] = useState('')
+      const [page, setPage] = useState(0)
+      const [issuesOnly, setIssuesOnly] = useState(false)
+      const { rows, issueCount } = graph
+      const names = useMemo(() => new Map(rows.map(row => [
+        row.id, row.label ? row.label + ' (' + row.id + ')' : row.id,
+      ])), [rows])
+      const candidates = useMemo(() => new Map(questions.map(item => [item.knowledgeId, item])), [questions])
+      const term = query.trim().toLowerCase()
+      const matches = useMemo(() => rows.filter(row =>
+        (!issuesOnly || row.issues.length) && names.get(row.id).toLowerCase().includes(term)),
+      [rows, names, issuesOnly, term])
+      const { shown, pager } = learningPage(matches, page, setPage, t)
+
+      function links(ids) {
+        if (!ids.length) return t('map.none')
+        const list = ids.map(id => names.get(id) || id).join(' · ')
+        if (ids.length <= 5) return list
+        return h('details', null,
+          h('summary', null, t('map.expand', { n: ids.length })), list)
+      }
+
+      function start(id, prerequisite) {
+        const item = candidates.get(id)
+        if (!item || typeof onOpenQuestion !== 'function') return null
+        return h('button', {
+          type: 'button', className: 'dshq-button' + (prerequisite ? ' is-primary' : ''),
+          onClick: () => onOpenQuestion(item.deckId, item.questionId),
+        }, t(prerequisite ? 'map.practiceFirst' : 'map.practice'), ' ', names.get(id) || id)
+      }
+
+      return h('details', { className: 'dshq-map' },
+        h('summary', null, t('map.title'), ' · ', t('map.counts', { n: rows.length, issues: issueCount })),
+        h('p', { className: 'dshq-learning-section-note' }, t('map.limit')),
+        h('div', { className: 'dshq-map-tools' },
+          h('label', null, t('map.search'),
+            h('input', { type: 'search', value: query,
+              onChange: event => { setQuery(event.target.value); setPage(0) } })),
+          h('label', null, h('input', { type: 'checkbox', checked: issuesOnly,
+            onChange: event => { setIssuesOnly(event.target.checked); setPage(0) } }), t('map.issuesOnly'))),
+        !shown.length ? h('p', { role: 'status' }, t('map.empty')) :
+          h('ul', null, shown.map(row => h('li', { key: row.id },
+            h('strong', null, names.get(row.id)),
+            row.issues.length ? h('div', { className: 'dshq-map-issues' },
+              row.issues.map(issue => t('map.issue.' + issue)).join(' · ')) : null,
+            h('dl', null,
+              h('dt', null, t('map.prerequisites')), h('dd', null, links(row.prerequisites)),
+              h('dt', null, t('map.dependents')), h('dd', null, links(row.dependents))),
+            !candidates.has(row.id) ? h('span', null, t('map.noQuestion')) : null,
+            h('div', { className: 'dshq-learning-actions' },
+              row.nextId ? start(row.nextId, true) : null, start(row.id, false))))),
+        pager)
     }
 
     /** A non-empty string, or the given fallback. */
@@ -760,11 +823,8 @@
       // when the selected skills stay in the same review queue.
       const copy = useLearningCopy(attempts, decks, language,
         student.refreshAt + ':' + chosen.map(row => row.knowledgeId + ':' + row.status).join(','))
-      const pageSize = 5
       const filtered = filter === 'all' ? rows : rows.filter(row => row.status === filter)
-      const pages = Math.ceil(filtered.length / pageSize)
-      const index = Math.max(0, Math.min(pages - 1, page))
-      const shown = filtered.slice(index * pageSize, (index + 1) * pageSize)
+      const { shown, pager } = learningPage(filtered, page, setPage, t)
 
       function toggle(id) {
         const ids = new Set(selected)
@@ -793,12 +853,7 @@
             shown.length ? h('ul', { className: 'dshq-review-list' },
               shown.map(row => learningReviewRow(row, selected, toggle, t)))
               : h('p', { className: 'dshq-learning-empty-note' }, t('review.empty')),
-            pages > 1 ? h('div', { className: 'dshq-learning-more' },
-              h('button', { type: 'button', className: 'dshq-button', disabled: index === 0,
-                onClick: () => setPage(index - 1) }, t('review.prev')),
-              h('span', { role: 'status' }, t('review.page', { n: index + 1, total: pages })),
-              h('button', { type: 'button', className: 'dshq-button', disabled: index + 1 === pages,
-                onClick: () => setPage(index + 1) }, t('review.more'))) : null,
+            pager,
             h('p', { className: 'dshq-learning-section-note' }, t('review.hint', { n: REVIEW_REQUEST_LIMIT })),
             chosen.length ? h('p', { className: 'dshq-learning-section-note' },
               t('review.selected'), ' ', chosen.map(row => row.knowledgeId).join(', ')) : null,
@@ -1234,6 +1289,9 @@
             key: JSON.stringify([recommendationSubject, suggestions.map(item => [item.deckId, item.questionId])]),
             items: suggestions, canRequest: view.student.rows.length > 0, onOpenQuestion, t,
           })),
+        view.knowledgeGraph.rows.length ? h(KnowledgeMap, {
+          graph: view.knowledgeGraph, questions: view.knowledgeQuestions, onOpenQuestion, t,
+        }) : null,
         !isEmpty && view.student ? h(LearningReview, { student: view.student, attempts, decks, t }) : null,
         quality ? h(ItemQualityPanel, { quality, t }) : null,
         periodButtons,

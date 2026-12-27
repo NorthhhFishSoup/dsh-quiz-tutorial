@@ -819,7 +819,7 @@ progress reset cannot erase history.
   and analytics modules make no network requests.
 - **Caps.** At most 2000 retained events and 512 KiB (UTF-8, serialized
   envelope). Old feedback is pruned before old valid quiz attempts.
-  unknown, future and malformed/quarantined events are preserved and count
+  Unknown, future and malformed/quarantined events are preserved and count
   toward both caps, so they can cause an append to fail as `too-large` rather
   than being deleted.
   Pruning can remove a question's first attempt, after which "first attempt"

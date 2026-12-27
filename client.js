@@ -18,6 +18,7 @@
  *   review-request.js local review request formatter
  *   adaptive-selection.js local next-question ranking
  *   item-quality.js per-version evidence and feedback
+ *   knowledge-graph.js prerequisite analysis and practice suggestions
  *   mermaid.js     lazy local Mermaid runtime + diagram component
  *   components.js  icons, matrix, options, solution cards, notes
  *   notebook.js    mistake log
@@ -343,6 +344,22 @@ const zh = {
   'analytics.asideExplain': '每次提交都会记入本机学习记录；首次作答、重做与错题重练分开统计。',
   'analytics.asideAllTime': '以下指标按全部本地历史计算。',
   'analytics.privacyNote': '学习记录只保存在当前浏览器，不上传、不同步、不做遥测。',
+  'map.title': '知识地图',
+  'map.counts': '{n} 个知识点，{issues} 个待核对',
+  'map.limit': '关系来自各学科题集的标注。先修建议仅供参考，不能证明你掌握了哪些知识，也不会限制选题。',
+  'map.search': '搜索知识点名称或 ID',
+  'map.issuesOnly': '只看待核对',
+  'map.empty': '没有匹配的知识点。请更改搜索词或筛选条件。',
+  'map.expand': '展开全部 {n} 项',
+  'map.issue.cycle': '先修关系存在循环',
+  'map.issue.conflict': '知识点定义有冲突',
+  'map.issue.missing': '缺少知识点定义',
+  'map.prerequisites': '直接先修',
+  'map.dependents': '后续知识',
+  'map.none': '无标注',
+  'map.practiceFirst': '建议先练',
+  'map.practice': '练习',
+  'map.noQuestion': '该知识点暂无可独立练习的新题，仍可在题集中自行选题。',
   'quality.prompt': '这道题怎么样？（可选）',
   'quality.clear': '表述清楚',
   'quality.unclear': '题意不清',
@@ -705,6 +722,22 @@ const en = {
   'analytics.asideExplain': 'Each submission is recorded locally; first attempts, retries, and mistake reviews are counted separately.',
   'analytics.asideAllTime': 'These figures use all local history.',
   'analytics.privacyNote': 'Learning history stays in this browser only; no upload, sync, or telemetry.',
+  'map.title': 'Knowledge map',
+  'map.counts': '{n} skills, {issues} to check',
+  'map.limit': 'Links come from deck annotations across subjects. Prerequisite suggestions cannot establish mastery or restrict your choice of questions.',
+  'map.search': 'Search by skill name or ID',
+  'map.issuesOnly': 'Only show issues',
+  'map.empty': 'No matching skills. Try another search or change the filter.',
+  'map.expand': 'Show all {n} skills',
+  'map.issue.cycle': 'Circular prerequisite',
+  'map.issue.conflict': 'Conflicting definitions',
+  'map.issue.missing': 'Missing skill definition',
+  'map.prerequisites': 'Direct prerequisites',
+  'map.dependents': 'Leads to',
+  'map.none': 'None listed',
+  'map.practiceFirst': 'Suggested first practice',
+  'map.practice': 'Practice',
+  'map.noQuestion': 'No fresh independent question for this skill. You can still choose from your decks.',
   'quality.prompt': 'How was this question? (optional)',
   'quality.clear': 'Clear',
   'quality.unclear': 'Unclear wording',
@@ -1637,23 +1670,42 @@ const CSS = `
   color: var(--dsw-alias-brand-primary); border-color: currentColor;
   background: color-mix(in srgb, currentColor 10%, transparent); font-weight: 600;
 }
-.dshq-quality {
+.dshq-quality, .dshq-map {
   border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; padding: 12px 15px;
   background: var(--dsw-alias-bg-layer-1); overflow-wrap: anywhere;
   color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.55;
 }
-.dshq-quality summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
-.dshq-quality summary:focus-visible, .dshq-feedback .dshq-button:focus-visible {
+.dshq-quality summary, .dshq-map summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--dsw-alias-label-primary); }
+.dshq-quality summary:focus-visible, .dshq-feedback .dshq-button:focus-visible,
+.dshq-map summary:focus-visible, .dshq-map input:focus-visible {
   outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px;
 }
-.dshq-quality p, .dshq-quality ul { margin: 8px 0 0; }
-.dshq-quality ul { padding: 0; list-style: none; }
-.dshq-quality li { padding: 9px 0; border-top: 1px solid var(--dsw-alias-border-l1); }
+.dshq-quality p, .dshq-quality ul, .dshq-map p, .dshq-map ul { margin: 8px 0 0; }
+.dshq-quality ul, .dshq-map ul { padding: 0; list-style: none; }
+.dshq-quality li, .dshq-map li { padding: 9px 0; border-top: 1px solid var(--dsw-alias-border-l1); }
 .dshq-quality-head {
   display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px 10px;
   color: var(--dsw-alias-label-primary); margin-bottom: 4px;
 }
 .dshq-quality-repeat { color: var(--dsw-alias-brand-primary); }
+
+.dshq-map-tools, .dshq-map-tools label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.dshq-map-tools { margin-top: 10px; gap: 8px 16px; }
+.dshq-map-tools input[type="search"] {
+  min-width: 0; max-width: 100%; padding: 6px 8px; border-radius: 7px; font: inherit;
+  color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base);
+  border: 1px solid var(--dsw-alias-border-l1);
+}
+.dshq-map-tools input { accent-color: var(--dsw-alias-brand-primary); }
+.dshq-map strong { color: var(--dsw-alias-label-primary); font-size: 13px; }
+.dshq-map-issues { color: var(--dsw-alias-state-error-primary); }
+.dshq-map dl { margin: 5px 0; display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 12px; }
+.dshq-map dd { margin: 0; }
+.dshq-map dd summary { font: inherit; color: var(--dsw-alias-brand-primary); }
+.dshq-map .dshq-learning-actions:not(:empty) { margin-top: 8px; }
+.dshq-map .dshq-learning-actions .dshq-button {
+  max-width: 100%; height: auto; min-height: 28px; white-space: normal; overflow-wrap: anywhere;
+}
 
 .dshq-recommend { border-inline-start: 3px solid var(--dsw-alias-brand-primary); overflow-wrap: anywhere; }
 .dshq-recommend-subject {
@@ -5468,7 +5520,7 @@ function analyticsCompareHistoryAttempts(left, right) {
  * - `isEmpty` reflects the full validated history, not the period slice.
  *
  * Returns `{ attempts, filtered, period, summary, topics, misconceptions,
- * diagnosis, student, recommendations, historyRows, isEmpty }`; nothing is mutated.
+ * diagnosis, student, recommendations, knowledgeQuestions, knowledgeGraph, historyRows, isEmpty }`; nothing is mutated.
  */
 function buildQuizDashboardView(attempts, options = {}) {
   const {
@@ -5494,10 +5546,18 @@ function buildQuizDashboardView(attempts, options = {}) {
   })
   const historyRows = filtered.slice().sort(analyticsCompareHistoryAttempts)
   const { student, unresolvedIds, exposures } = buildQuizStudyContext(attempts, now, diagnosisPolicy)
-  const recommendations = selectAdaptiveQuestions({
-    decks, attempts: exposures, answers, excludedKeys, student, unresolvedIds,
-    subject: recommendationSubject,
-  })
+  const selection = { decks, attempts: exposures, answers, excludedKeys, student, unresolvedIds }
+  // A subject filter belongs to the recommendation card. Prerequisites may
+  // cross subjects, so the map needs a separate full-catalogue candidate set.
+  const hasGraph = Array.isArray(decks) && decks.some(deck =>
+    Array.isArray(deck?.knowledgeGraph) && deck.knowledgeGraph.length > 0)
+  const knowledgeQuestions = hasGraph ? rankIndependentQuestions(selection) : []
+  const knowledgeGraph = hasGraph
+    ? buildKnowledgeGraph(decks, student, knowledgeQuestions)
+    : { rows: [], issueCount: 0 }
+  const recommendations = hasGraph && recommendationSubject === null
+    ? knowledgeQuestions.slice(0, 3)
+    : selectAdaptiveQuestions({ ...selection, subject: recommendationSubject })
   return {
     attempts: safeAttempts,
     filtered,
@@ -5508,6 +5568,8 @@ function buildQuizDashboardView(attempts, options = {}) {
     diagnosis,
     student,
     recommendations,
+    knowledgeQuestions,
+    knowledgeGraph,
     historyRows,
     isEmpty: safeAttempts.length === 0,
   }
@@ -7165,7 +7227,11 @@ function adaptiveReason(row) {
   return ['overdue', 'due', 'upcoming'].includes(row.status) ? row.status : 'diagnostic'
 }
 
-function selectAdaptiveQuestions({
+function selectAdaptiveQuestions(options) {
+  return rankIndependentQuestions(options).slice(0, 3)
+}
+
+function rankIndependentQuestions({
   decks = [], attempts = [], answers = {}, student, unresolvedIds = new Set(), excludedKeys = new Set(),
   subject = null,
 } = {}) {
@@ -7244,7 +7310,7 @@ function selectAdaptiveQuestions({
       if (!previous || compare(candidate, previous) < 0) best.set(knowledgeId, candidate)
     }
   }
-  return [...best.values()].sort(compare).slice(0, 3)
+  return [...best.values()].sort(compare)
 }
 
 /**
@@ -7337,6 +7403,154 @@ function buildItemQuality(decks, attempts, events) {
   rows.sort((a, b) => Number(b.flags.length > 0) - Number(a.flags.length > 0)
     || learningCoreCompareCodePoints(a.deckId, b.deckId) || a.number - b.number)
   return { rows, flaggedCount, ratedCount }
+}
+
+/**
+ * Resolve explicit knowledge dependencies across local decks. The graph
+ * advises the learner, never modifies evidence or restricts practice.
+ * Requires HISTORY_STABLE_ID_PATTERN and learningCoreCompareCodePoints.
+ */
+function buildKnowledgeGraph(decks, student, knowledgeQuestions) {
+  const list = Array.isArray(decks) ? decks : []
+  const valid = id => typeof id === 'string' && HISTORY_STABLE_ID_PATTERN.test(id)
+  const sorted = ids => [...ids].sort(learningCoreCompareCodePoints)
+  const nodes = new Map()
+  function node(id) {
+    if (!nodes.has(id)) nodes.set(id, {
+      id, defined: false, playable: false, labels: new Set(), signatures: new Set(),
+      prerequisites: new Set(), dependents: new Set(),
+    })
+    return nodes.get(id)
+  }
+
+  for (const deck of list) {
+    if (!Array.isArray(deck?.knowledgeGraph)) continue
+    for (const declaration of deck.knowledgeGraph) {
+      if (!valid(declaration?.id)) continue
+      const current = node(declaration.id)
+      current.defined = true
+      const label = typeof declaration.label === 'string' ? declaration.label.trim() : ''
+      if (label) current.labels.add(label)
+      // Omitted metadata can be supplied in another deck. Compare explicit
+      // prerequisite sets without regard to input order or duplicate entries.
+      if (!Array.isArray(declaration.prerequisites)) continue
+      const parents = sorted(new Set(declaration.prerequisites.filter(valid)))
+      current.signatures.add(JSON.stringify(parents))
+      for (const parent of parents) {
+        current.prerequisites.add(parent)
+        node(parent).dependents.add(current.id)
+      }
+    }
+  }
+  if (!nodes.size) return { rows: [], issueCount: 0 }
+
+  // Question tags can supply a definition without declaring additional edges.
+  // Only single-skill items with a fresh candidate can be offered for practice.
+  const available = Array.isArray(knowledgeQuestions)
+    ? new Set(knowledgeQuestions.map(item => item?.knowledgeId)) : null
+  for (const deck of list) {
+    if (!Array.isArray(deck?.questions)) continue
+    for (const question of deck.questions) {
+      if (!Array.isArray(question?.knowledgeIds)) continue
+      for (const id of question.knowledgeIds) {
+        if (!valid(id)) continue
+        const current = node(id)
+        current.defined = true
+        if (question.knowledgeIds.length === 1 && (!available || available.has(id))) current.playable = true
+      }
+    }
+  }
+
+  const rows = sorted(nodes.keys()).map(id => {
+    const current = nodes.get(id)
+    const issues = []
+    if (!current.defined) issues.push('missing')
+    if (current.labels.size > 1 || current.signatures.size > 1) issues.push('conflict')
+    const row = {
+      id, label: current.labels.size === 1 ? current.labels.values().next().value : '',
+      prerequisites: sorted(current.prerequisites), dependents: sorted(current.dependents),
+      issues, nextId: null,
+    }
+    current.row = row
+    return row
+  })
+
+  const order = knowledgeGraphPostorder(nodes)
+  const states = new Map()
+  for (const state of Array.isArray(student?.rows) ? student.rows : []) {
+    if (state?.knowledgeId) states.set(state.knowledgeId, state)
+  }
+
+  // Postorder visits prerequisites first outside cycles. Cache the longest
+  // eligible path for each node, avoiding repeated walks of shared ancestry.
+  for (const current of order) {
+    const row = current.row
+    current.unsafe = row.issues.length > 0 || row.prerequisites.some(id => nodes.get(id).unsafe)
+    if (current.unsafe) continue
+    let best = null
+    for (const id of row.prerequisites) {
+      const candidate = nodes.get(id).best
+      if (!candidate) continue
+      if (!best || candidate.distance > best.distance || (candidate.distance === best.distance
+        && learningCoreCompareCodePoints(candidate.id, best.id) < 0)) best = candidate
+    }
+    if (best) {
+      row.nextId = best.id
+      current.best = { id: best.id, distance: best.distance + 1 }
+    } else {
+      const state = states.get(row.id)
+      const needsReview = !state || !(state.independentEvidenceCount >= 2)
+        || ['diagnostic', 'overdue', 'due'].includes(state.status)
+      if (current.playable && needsReview) current.best = { id: row.id, distance: 0 }
+    }
+  }
+  return { rows, issueCount: rows.filter(row => row.issues.length).length }
+}
+
+// Iterative Kosaraju traversal marks only actual cycle members. A downstream
+// node with an unsafe prerequisite is not itself a cycle. No recursion even
+// when many small decks form one very long dependency chain.
+function knowledgeGraphPostorder(nodes) {
+  const visited = new Set()
+  const order = []
+  for (const start of nodes.values()) {
+    if (visited.has(start)) continue
+    const stack = [{ current: start, index: 0 }]
+    visited.add(start)
+    while (stack.length) {
+      const frame = stack[stack.length - 1]
+      const parents = frame.current.row.prerequisites
+      if (frame.index === parents.length) {
+        order.push(frame.current)
+        stack.pop()
+        continue
+      }
+      const parent = nodes.get(parents[frame.index++])
+      if (!visited.has(parent)) {
+        visited.add(parent)
+        stack.push({ current: parent, index: 0 })
+      }
+    }
+  }
+  visited.clear()
+  for (let i = order.length - 1; i >= 0; i--) {
+    const start = order[i]
+    if (visited.has(start)) continue
+    const component = [start]
+    visited.add(start)
+    for (let cursor = 0; cursor < component.length; cursor++) {
+      for (const id of component[cursor].row.dependents) {
+        const next = nodes.get(id)
+        if (visited.has(next)) continue
+        visited.add(next)
+        component.push(next)
+      }
+    }
+    if (component.length > 1 || start.prerequisites.has(start.id)) {
+      for (const member of component) member.row.issues.push('cycle')
+    }
+  }
+  return order
 }
 window.__ModuleLoader__.load({
   id: 'dsh-quiz-tutorial',
@@ -8232,16 +8446,27 @@ function MermaidDiagram({ code, t }) {
         h('p', { className: 'dshq-learning-section-note' }, t('quality.local')))
     }
 
+    function learningPage(rows, page, setPage, t) {
+      const pageSize = 5
+      const pages = Math.ceil(rows.length / pageSize)
+      const current = Math.max(0, Math.min(page, pages - 1))
+      const shown = rows.slice(current * pageSize, (current + 1) * pageSize)
+      const pager = pages > 1 ? h('div', { className: 'dshq-learning-more' },
+          h('button', { type: 'button', className: 'dshq-button', disabled: current === 0,
+            onClick: () => setPage(current - 1) }, t('review.prev')),
+          h('span', { role: 'status' }, t('review.page', { n: current + 1, total: pages })),
+          h('button', { type: 'button', className: 'dshq-button', disabled: current + 1 >= pages,
+            onClick: () => setPage(current + 1) }, t('review.more'))) : null
+      return { shown, pager }
+    }
+
     // Only show the largest repeated count. Revealing the distractor text
     // or option index here would give away answers on a subsequent retry.
     function ItemQualityPanel({ t, quality }) {
       const [page, setPage] = useState(0)
       const { flaggedCount, ratedCount } = quality
       const rows = useMemo(() => quality.rows.filter(row => row.attemptCount || row.rating), [quality])
-      const pageSize = 5
-      const pages = Math.ceil(rows.length / pageSize)
-      const current = Math.max(0, Math.min(page, pages - 1))
-      const shown = rows.slice(current * pageSize, (current + 1) * pageSize)
+      const { shown, pager } = learningPage(rows, page, setPage, t)
       return h('details', { className: 'dshq-quality' },
         h('summary', null, t('quality.title'), ' · ',
           t('quality.counts', { rated: ratedCount, flagged: flaggedCount })),
@@ -8259,12 +8484,64 @@ function MermaidDiagram({ code, t }) {
               ? h('div', { className: 'dshq-quality-repeat' }, t('quality.repeated', {
                 n: Math.max(...row.distractors.map(item => item.count)),
               })) : null))),
-        pages > 1 ? h('div', { className: 'dshq-learning-more' },
-          h('button', { type: 'button', className: 'dshq-button', disabled: current === 0,
-            onClick: () => setPage(current - 1) }, t('review.prev')),
-          h('span', { role: 'status' }, t('review.page', { n: current + 1, total: pages })),
-          h('button', { type: 'button', className: 'dshq-button', disabled: current + 1 >= pages,
-            onClick: () => setPage(current + 1) }, t('review.more'))) : null)
+        pager)
+    }
+
+    // Search and pagination never replay history. Only the selector chooses
+    // eligible questions. Keep question contents out of the navigation UI.
+    function KnowledgeMap({ graph, questions, onOpenQuestion, t }) {
+      const [query, setQuery] = useState('')
+      const [page, setPage] = useState(0)
+      const [issuesOnly, setIssuesOnly] = useState(false)
+      const { rows, issueCount } = graph
+      const names = useMemo(() => new Map(rows.map(row => [
+        row.id, row.label ? row.label + ' (' + row.id + ')' : row.id,
+      ])), [rows])
+      const candidates = useMemo(() => new Map(questions.map(item => [item.knowledgeId, item])), [questions])
+      const term = query.trim().toLowerCase()
+      const matches = useMemo(() => rows.filter(row =>
+        (!issuesOnly || row.issues.length) && names.get(row.id).toLowerCase().includes(term)),
+      [rows, names, issuesOnly, term])
+      const { shown, pager } = learningPage(matches, page, setPage, t)
+
+      function links(ids) {
+        if (!ids.length) return t('map.none')
+        const list = ids.map(id => names.get(id) || id).join(' · ')
+        if (ids.length <= 5) return list
+        return h('details', null,
+          h('summary', null, t('map.expand', { n: ids.length })), list)
+      }
+
+      function start(id, prerequisite) {
+        const item = candidates.get(id)
+        if (!item || typeof onOpenQuestion !== 'function') return null
+        return h('button', {
+          type: 'button', className: 'dshq-button' + (prerequisite ? ' is-primary' : ''),
+          onClick: () => onOpenQuestion(item.deckId, item.questionId),
+        }, t(prerequisite ? 'map.practiceFirst' : 'map.practice'), ' ', names.get(id) || id)
+      }
+
+      return h('details', { className: 'dshq-map' },
+        h('summary', null, t('map.title'), ' · ', t('map.counts', { n: rows.length, issues: issueCount })),
+        h('p', { className: 'dshq-learning-section-note' }, t('map.limit')),
+        h('div', { className: 'dshq-map-tools' },
+          h('label', null, t('map.search'),
+            h('input', { type: 'search', value: query,
+              onChange: event => { setQuery(event.target.value); setPage(0) } })),
+          h('label', null, h('input', { type: 'checkbox', checked: issuesOnly,
+            onChange: event => { setIssuesOnly(event.target.checked); setPage(0) } }), t('map.issuesOnly'))),
+        !shown.length ? h('p', { role: 'status' }, t('map.empty')) :
+          h('ul', null, shown.map(row => h('li', { key: row.id },
+            h('strong', null, names.get(row.id)),
+            row.issues.length ? h('div', { className: 'dshq-map-issues' },
+              row.issues.map(issue => t('map.issue.' + issue)).join(' · ')) : null,
+            h('dl', null,
+              h('dt', null, t('map.prerequisites')), h('dd', null, links(row.prerequisites)),
+              h('dt', null, t('map.dependents')), h('dd', null, links(row.dependents))),
+            !candidates.has(row.id) ? h('span', null, t('map.noQuestion')) : null,
+            h('div', { className: 'dshq-learning-actions' },
+              row.nextId ? start(row.nextId, true) : null, start(row.id, false))))),
+        pager)
     }
 
     /** A non-empty string, or the given fallback. */
@@ -8910,11 +9187,8 @@ function MermaidDiagram({ code, t }) {
       // when the selected skills stay in the same review queue.
       const copy = useLearningCopy(attempts, decks, language,
         student.refreshAt + ':' + chosen.map(row => row.knowledgeId + ':' + row.status).join(','))
-      const pageSize = 5
       const filtered = filter === 'all' ? rows : rows.filter(row => row.status === filter)
-      const pages = Math.ceil(filtered.length / pageSize)
-      const index = Math.max(0, Math.min(pages - 1, page))
-      const shown = filtered.slice(index * pageSize, (index + 1) * pageSize)
+      const { shown, pager } = learningPage(filtered, page, setPage, t)
 
       function toggle(id) {
         const ids = new Set(selected)
@@ -8943,12 +9217,7 @@ function MermaidDiagram({ code, t }) {
             shown.length ? h('ul', { className: 'dshq-review-list' },
               shown.map(row => learningReviewRow(row, selected, toggle, t)))
               : h('p', { className: 'dshq-learning-empty-note' }, t('review.empty')),
-            pages > 1 ? h('div', { className: 'dshq-learning-more' },
-              h('button', { type: 'button', className: 'dshq-button', disabled: index === 0,
-                onClick: () => setPage(index - 1) }, t('review.prev')),
-              h('span', { role: 'status' }, t('review.page', { n: index + 1, total: pages })),
-              h('button', { type: 'button', className: 'dshq-button', disabled: index + 1 === pages,
-                onClick: () => setPage(index + 1) }, t('review.more'))) : null,
+            pager,
             h('p', { className: 'dshq-learning-section-note' }, t('review.hint', { n: REVIEW_REQUEST_LIMIT })),
             chosen.length ? h('p', { className: 'dshq-learning-section-note' },
               t('review.selected'), ' ', chosen.map(row => row.knowledgeId).join(', ')) : null,
@@ -9384,6 +9653,9 @@ function MermaidDiagram({ code, t }) {
             key: JSON.stringify([recommendationSubject, suggestions.map(item => [item.deckId, item.questionId])]),
             items: suggestions, canRequest: view.student.rows.length > 0, onOpenQuestion, t,
           })),
+        view.knowledgeGraph.rows.length ? h(KnowledgeMap, {
+          graph: view.knowledgeGraph, questions: view.knowledgeQuestions, onOpenQuestion, t,
+        }) : null,
         !isEmpty && view.student ? h(LearningReview, { student: view.student, attempts, decks, t }) : null,
         quality ? h(ItemQualityPanel, { quality, t }) : null,
         periodButtons,
