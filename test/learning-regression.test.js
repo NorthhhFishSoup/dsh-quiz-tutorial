@@ -1,5 +1,5 @@
 /**
- * v1.2.0 learning-history release guards.
+ * v1.3.0 release guards.
  *
  * These are deliberately package-level checks: the release version, the
  * generated bundle staying in sync with `client/src`, no new host surface or
@@ -20,9 +20,9 @@ import { stubContext, tempDirs } from './helpers.mjs'
 
 const read = (relative) => readFileSync(join(ROOT, relative), 'utf8')
 
-test('package version is 1.2.0 and client.js is in sync with client/src', () => {
+test('package version is 1.3.0 and client.js is in sync with client/src', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal(pkg.version, '1.2.0')
+  assert.equal(pkg.version, '1.3.0')
 
   const check = spawnSync(process.execPath, ['tools/build_client.mjs', '--check'], {
     cwd: ROOT,
@@ -65,7 +65,7 @@ test('package version is 1.2.0 and client.js is in sync with client/src', () => 
 
 test('no new runtime dependencies were added', () => {
   const pkg = JSON.parse(read('package.json'))
-  assert.equal('dependencies' in pkg, false, 'v1.2.0 stays dependency-free at runtime')
+  assert.equal('dependencies' in pkg, false, 'v1.3.0 stays dependency-free at runtime')
   assert.deepEqual(Object.keys(pkg.devDependencies ?? {}), ['mermaid'], 'only the vendored mermaid build needs a dev dependency')
 })
 
