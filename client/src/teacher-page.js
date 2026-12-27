@@ -6,6 +6,7 @@
       const paths = {
         teacher: 'M2 8l10-5 10 5-10 5L2 8z M6 10v6q6 5 12 0v-6M22 8v8',
         quiz: 'M5 3h14v18H5z M8 8l1.5 1.5L12 7m2 1h2M8 15l1.5 1.5L12 14m2 1h2',
+        memory: 'M5 4h14v16H5zM3 8h4M3 12h4M3 16h4M10 9h6M10 13h6',
         tutorial: 'M3 4h18v13H9l-5 4v-4H3z M7 9h10M7 13h6',
         notes: 'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
         lab: 'M8 3h8M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',
@@ -241,9 +242,11 @@
               data.errors.map((message, index) => h('p', { key: index }, message))) : null,
             plan ? suggestion() : null,
             data && course ? h(React.Fragment, null,
-              h('h2', null, t('teacher.modules')),
+              h('div', { className: 'dsht-heading dsht-tools-heading' },
+                h('h2', null, t('teacher.modules')),
+                button(t('teacher.memory'), () => open('memory'), h(TeacherIcon, { name: 'memory' }), 'dsht-link')),
               h('div', { className: 'dsht-grid dsht-tools' },
-                available.map(item => h('button', {
+                available.filter(item => item.id !== 'memory').map(item => h('button', {
                   type: 'button', key: item.id, className: 'dsht-card', onClick: () => open(item.id),
                 }, h('span', { className: 'dsht-card-top' },
                   h('span', { className: 'dsht-icon', 'data-module': item.id }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),

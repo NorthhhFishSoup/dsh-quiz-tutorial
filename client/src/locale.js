@@ -9,6 +9,7 @@
 const zh = {
   ...teacherNotesZh,
   ...tutorialZh,
+  ...memoryZh,
   'teacher.title': 'DSH Teacher',
   'teacher.courses': '我的课程',
   'teacher.return': '返回工作台',
@@ -432,6 +433,7 @@ const zh = {
 const en = {
   ...teacherNotesEn,
   ...tutorialEn,
+  ...memoryEn,
   'teacher.title': 'DSH Teacher',
   'teacher.courses': 'My courses',
   'teacher.return': 'Back to Teacher',

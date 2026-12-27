@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   HISTORY_KEY, collectElements, hasRawHtmlProp, loadClient, memoryStorage,
-  sampleDeck, sampleQuestion, textContent,
+  sampleDeck, sampleQuestion, makeAttempt, textContent,
 } from './learning-helpers.mjs'
 
 const ACTIVE = 'dsh-teacher:activeCourse'
@@ -101,7 +101,11 @@ function mount({ language = 'zh', initial = {}, respond = () => fixture(), globa
     const node = component(page(), 'TutorialPage')
     return render(node.type, node.props)
   }
-  return { t, calls, memory, page, form, click, tutorial }
+  function record() {
+    const node = component(page(), 'MemoryPage')
+    return render(node.type, node.props)
+  }
+  return { t, calls, memory, page, form, click, tutorial, record }
 }
 
 test('course navigation preserves legacy answers and history, scopes suggestions and refreshes on return', async () => {
@@ -127,6 +131,8 @@ test('course navigation preserves legacy answers and history, scopes suggestions
     quiz.props.onBack()
     await settle()
     assert.equal(calls.length, 2)
+    click('teacher.memory')
+    assert.equal(component(page(), 'MemoryPage').props.course.id, 'os')
     click('teacher.tutorial')
     assert.equal(component(page(), 'TutorialPage').props.course.id, 'os')
     click('teacher.lab')
@@ -254,4 +260,61 @@ test('interactive tutorial renders in both locales, suppresses duplicate actions
     assert.equal(button('copy'), undefined)
     assert.equal(memory.peek(HISTORY_KEY), null)
   }
+})
+
+test('course memory reads without saving and supports explicit editing and withdrawal in both languages', async () => {
+  for (const language of ['zh', 'en']) {
+    const key = 'dsh-teacher:memory:v1'
+    const { click, record, memory } = mount({
+      language, initial: { [ACTIVE]: 'os' }, globals: { confirm: () => true },
+    })
+    await settle()
+    click('teacher.memory')
+    record()
+    await settle()
+    assert.equal(memory.peek(key), null)
+    const goal = () => elements(record(), 'input').find(item => item.props.name === 'goal')
+    const save = value => {
+      goal().props.onChange({ target: { value } })
+      assert.equal(hasRawHtmlProp(record()), false)
+      elements(record(), 'form')[0].props.onSubmit({ preventDefault() {} })
+      return settle()
+    }
+    await save('Mutex')
+    await save('GQA <img src=x>')
+    assert.equal(JSON.parse(memory.peek(key)).profiles[0].revision, 2)
+    assert.equal(goal().props.value, 'GQA <img src=x>')
+    elements(record(), 'button').find(item => item.props['data-memory'] === 'retract').props.onClick()
+    await settle()
+    assert.equal(memory.peek(key), null)
+    assert.equal(memory.peek(HISTORY_KEY), null)
+  }
+})
+
+test('queued Quiz deletion checks course assignment after acquiring the history lock', async () => {
+  const client = loadClient()
+  const event = client.callJson('toQuizAttemptEvent', makeAttempt({ deckId: 'intro' }))
+  const raw = client.callJson('serializeLearningStore', [event])
+  const data = fixture()
+  let release
+  const locks = { request(key, work) {
+    assert.equal(key, HISTORY_KEY)
+    return new Promise(resolve => { release = () => resolve(work()) })
+  } }
+  const { click, memory, record, t } = mount({
+    initial: { [ACTIVE]: 'os', [HISTORY_KEY]: raw },
+    globals: { confirm: () => true, navigator: { locks } }, respond: () => data,
+  })
+  await settle()
+  click('teacher.memory')
+  record()
+  await settle()
+  elements(record(), 'button').find(node => node.props['data-memory'] === 'removeQuiz').props.onClick()
+  await settle()
+  data.courses[0] = { ...data.courses[0], deckIds: [] }
+  data.decks[0].courseId = 'other'
+  release()
+  await settle()
+  assert.equal(memory.peek(HISTORY_KEY), raw)
+  assert.ok(textContent(record()).includes(t('memory.changedScope')))
 })

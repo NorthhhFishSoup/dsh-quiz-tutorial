@@ -376,6 +376,199 @@ const teacherNotesStyles = `
 .dsht-lab-result { border-inline-start: 4px solid var(--dsw-alias-brand-primary); }
 `
 
+const memoryZh = {
+  'teacher.memory': '学习档案',
+  'teacher.memoryHint': '查看目标、证据与待办。',
+  'memory.intro': '按当前题集归属汇总，换课后旧记录会重新归类。浏览器记录有容量上限，不能代表完整学习经历。',
+  'memory.identity': '我的学习目标',
+  'memory.goal': '当前目标',
+  'memory.interests': '感兴趣的内容',
+  'memory.save': '保存到本机',
+  'memory.retract': '撤回目标和兴趣',
+  'memory.retractConfirm': '删除本课自己填写的目标和兴趣？课程、教程和答题都将保留。',
+  'memory.privacy': '仅保存自己填写的内容。可单独清空一个字段再保存，或撤回全部。',
+  'memory.saved': '已更新本机记录。',
+  'memory.tutorialGoal': '教程目标',
+  'memory.skills': '知识点证据',
+  'memory.timeline': '最近记录',
+  'memory.due': '到期复习',
+  'memory.hypotheses': '待验证',
+  'memory.weaknesses': '需要巩固',
+  'memory.dueAt': '下次复习',
+  'memory.coverage': '记录范围',
+  'memory.empty': '暂无记录。完成一次独立练习或审阅教程反馈后再查看。',
+  'memory.none': '无证据',
+  'memory.unknown': '证据不足',
+  'memory.candidate': '待验证的疑点',
+  'memory.weak': '独立作答失误',
+  'memory.supported': '有独立成功记录',
+  'memory.unstable': '证据不一致',
+  'memory.countered': '疑点后有独立成功',
+  'memory.success': '答对',
+  'memory.failure': '答错',
+  'memory.inconclusive': '尚无定论',
+  'memory.reviewed': '已审阅',
+  'memory.rejected': '已拒绝',
+  'memory.independent': '独立作答',
+  'memory.assisted': '非独立证据',
+  'memory.exposed': '使用过提示或讲解',
+  'memory.activity': '教程活动',
+  'memory.recall': '回忆',
+  'memory.explanation': '解释',
+  'memory.application': '应用',
+  'memory.integration': '综合',
+  'memory.transfer': '迁移',
+  'memory.retention': '延迟验证通过',
+  'memory.retentionRule': '按任务分类计数。连续两次独立验证间隔至少 24 小时，前次成功且中间无已知提示或练习，才计入延迟验证。',
+  'memory.scope': '仅 Quiz 独立作答影响掌握估计。教程评价是可复核的假设，后续成功也无法单独推翻某项误区。',
+  'memory.quiz': 'Quiz 答题',
+  'memory.tutorial': '教程事件',
+  'memory.records': '{n} 条',
+  'memory.single': '1 条',
+  'memory.origin': '查看证据来源',
+  'memory.ref': '引用版本',
+  'memory.event': '事件 ID',
+  'memory.assessment': '评估方法',
+  'memory.review': '审阅标记',
+  'memory.ambiguity': '适用限制',
+  'memory.more': '再显示 20 项',
+  'memory.unavailable': '记录暂不可用，请重新加载。',
+  'memory.partial': '部分来源无法完整读取，已保留原数据。',
+  'memory.reload': '刷新档案',
+  'memory.changed': '另一标签已修改记录。刷新会丢弃尚未保存的输入。',
+  'memory.export': '导出课程摘要',
+  'memory.include': '导出时附上已保存的目标与兴趣',
+  'memory.controls': '隐私与删除',
+  'memory.removeQuiz': '删除本课答题与评价',
+  'memory.removeTutorial': '删除本课教程',
+  'memory.removeQuizConfirm': '删除当前课程所列题集的 Quiz 作答和评价？此操作不可撤销。题集、答题进度、错题和旧备份会保留。',
+  'memory.deleteInfo': '各来源分别删除。删除 Quiz 历史会重算复习建议，保留题集、进度、错题和已有备份。旧版数据需先在 Quiz 中正常保存一次。',
+  'memory.changedScope': '课程归属或内容已变化。请退出档案，刷新课程后再试。',
+  'memory.unsupported': '旧版、损坏或未知记录已保留，无法直接修改。',
+  'memory.invalid': '请填写目标或兴趣，单项不超过 240 个字符。',
+  'memory.conflict': '记录已变化，操作取消。请刷新后重试。',
+  'memory.corrupt': '记录无法解析，已保留原数据。',
+  'memory.quota': '空间已满，原记录已保留。请先释放空间。',
+  'memory.capacity': '本机档案容量已满，请先撤回不需要的偏好。',
+  'memory.degraded': '此环境不支持写锁，请仅使用一个标签页。',
+  'memory.updated': '更新于',
+}
+
+const memoryEn = {
+  'teacher.memory': 'Learning record',
+  'teacher.memoryHint': 'Inspect goals, evidence and due reviews.',
+  'memory.intro': 'Uses current deck assignments. Moving a deck reclassifies its history. This browser retains a limited window.',
+  'memory.identity': 'My learning goals',
+  'memory.goal': 'Current goal',
+  'memory.interests': 'Interests',
+  'memory.save': 'Save on this device',
+  'memory.retract': 'Remove goals and interests',
+  'memory.retractConfirm': 'Delete your goals and interests for this course? Course, tutorial and Quiz data will be kept.',
+  'memory.privacy': 'Only your entries are saved. Clear one field and save, or remove both.',
+  'memory.saved': 'Local record updated.',
+  'memory.tutorialGoal': 'Tutorial goal',
+  'memory.skills': 'Skill evidence',
+  'memory.timeline': 'Recent activity',
+  'memory.due': 'Due',
+  'memory.hypotheses': 'To check',
+  'memory.weaknesses': 'Needs practice',
+  'memory.dueAt': 'Next review',
+  'memory.coverage': 'Record coverage',
+  'memory.empty': 'No observations yet. Try an independent exercise or review tutorial feedback.',
+  'memory.none': 'No evidence',
+  'memory.unknown': 'Insufficient evidence',
+  'memory.candidate': 'Possible gap',
+  'memory.weak': 'Independent error',
+  'memory.supported': 'Independent success',
+  'memory.unstable': 'Mixed evidence',
+  'memory.countered': 'Success after a concern',
+  'memory.success': 'Correct',
+  'memory.failure': 'Incorrect',
+  'memory.inconclusive': 'Inconclusive',
+  'memory.reviewed': 'Reviewed',
+  'memory.rejected': 'Rejected',
+  'memory.independent': 'Independent',
+  'memory.assisted': 'Non-independent',
+  'memory.exposed': 'Prior help',
+  'memory.activity': 'Tutorial activity',
+  'memory.recall': 'Recall',
+  'memory.explanation': 'Explanation',
+  'memory.application': 'Application',
+  'memory.integration': 'Integration',
+  'memory.transfer': 'Transfer',
+  'memory.retention': 'Delayed check successes',
+  'memory.retentionRule': 'Counts describe tasks. Delayed checks require at least 24 hours after an independent success without known intervening help or practice.',
+  'memory.scope': 'Only independent Quiz attempts update mastery estimates. Tutorial feedback is tentative. Later success alone cannot disprove a specific misconception.',
+  'memory.quiz': 'Quiz attempts',
+  'memory.tutorial': 'Tutorial events',
+  'memory.records': '{n} records',
+  'memory.single': '1 record',
+  'memory.origin': 'View evidence source',
+  'memory.ref': 'Reference version',
+  'memory.event': 'Event ID',
+  'memory.assessment': 'Assessment',
+  'memory.review': 'Review decision',
+  'memory.ambiguity': 'Limit',
+  'memory.more': 'Show 20 more',
+  'memory.unavailable': 'Record unavailable. Reload and try again.',
+  'memory.partial': 'Some sources are incomplete. Original data was preserved.',
+  'memory.reload': 'Refresh',
+  'memory.changed': 'Records changed in another tab. Refreshing discards unsaved input.',
+  'memory.export': 'Export summary',
+  'memory.include': 'Include saved goals and interests',
+  'memory.controls': 'Privacy and deletion',
+  'memory.removeQuiz': 'Delete Quiz attempts and ratings',
+  'memory.removeTutorial': 'Delete tutorial',
+  'memory.removeQuizConfirm': 'Permanently delete Quiz attempts and ratings for decks assigned to this course? Decks, progress, mistakes and older backups will remain.',
+  'memory.deleteInfo': 'Remove sources separately. Clearing Quiz history recalculates reviews. Decks, progress, mistakes and existing backups remain. Legacy history needs a normal Quiz save first.',
+  'memory.changedScope': 'Course assignments changed. Leave this record and refresh the course.',
+  'memory.unsupported': 'Legacy, damaged or unknown data was preserved and cannot be edited here.',
+  'memory.invalid': 'Enter a goal or interest, up to 240 characters each.',
+  'memory.conflict': 'Data changed. Action cancelled. Refresh and retry.',
+  'memory.corrupt': 'Unreadable records were preserved.',
+  'memory.quota': 'Storage full. Original data preserved. Free space first.',
+  'memory.capacity': 'Local profile limit reached. Remove unneeded preferences first.',
+  'memory.degraded': 'Use one tab in this browser. Web Locks are unavailable.',
+  'memory.updated': 'Updated',
+}
+
+const memoryStyles = `
+.dsht-tools-heading { margin: 2px 0 -10px; }
+.dsht-memory { max-width: 1080px; margin: 0 auto; padding: clamp(16px, 3vw, 36px); display: grid; gap: 18px; container: memory / inline-size; }
+.dsht-memory :is(h1,h2,p) { margin: 0; }
+.dsht-memory h1 { font-size: 28px; letter-spacing: -.03em; }
+.dsht-memory h2 { font-size: 17px; }
+.dsht-memory small { color: var(--teacher-muted); font-size: 13px; }
+.dsht-memory :is(.mem-columns, .mem-stack, .mem-card, form, label) { display: grid; gap: 14px; min-width: 0; align-content: start; }
+.dsht-memory .mem-columns { grid-template-columns: minmax(0, 1.8fr) minmax(280px, 1fr); gap: 20px; }
+.dsht-memory .mem-card { border: 1px solid var(--teacher-line); background: var(--dsw-alias-bg-layer-1); padding: clamp(16px, 2.5cqi, 24px); border-radius: 16px; }
+.dsht-memory .mem-metrics {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 16px;
+  background: linear-gradient(110deg, var(--teacher-tint), transparent), var(--dsw-alias-bg-layer-1);
+  padding: 20px 0; border: 1px solid var(--teacher-line);
+}
+.mem-metrics div { display: grid; padding-inline: clamp(10px, 3cqi, 30px); font-size: 13px; }
+.mem-metrics div + div { border-inline-start: 1px solid var(--teacher-line); }
+.mem-metrics strong { color: var(--teacher-accent); font-size: 28px; font-variant-numeric: tabular-nums; }
+.dsht-memory .mem-skill { padding-top: 10px; border-top: 1px solid var(--teacher-line); }
+.mem-skill summary { cursor: pointer; font-size: 14px; }
+.mem-skill summary :is(span,b) { display: inline-block; margin-inline-start: 12px; color: var(--teacher-accent); font-size: 13px; }
+.mem-skill p { padding-top: 8px; font-size: 13px; }
+.mem-row { display: flex; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; }
+.mem-row small, .mem-row details { flex-basis: 100%; min-width: 0; }
+.mem-row details { color: var(--teacher-muted); font-size: 13px; }
+.mem-row summary { cursor: pointer; color: var(--teacher-accent); }
+.mem-row + .mem-row { border-top: 1px solid var(--teacher-line); padding-top: 10px; }
+.dsht-memory label { gap: 6px; }
+.dsht-memory .mem-toggle { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.dsht-memory input:not([type=checkbox]) { width: 100%; padding: 9px 12px; }
+.dsht-memory [role=alert] { color: var(--dsw-alias-state-error-primary); }
+@container memory (max-width: 740px) {
+  .dsht-memory .mem-columns { grid-template-columns: minmax(0,1fr); }
+  .dsht-memory aside { grid-row: 1; }
+}
+`
+
 const tutorialZh = {
   'teacher.tutorial': '交互教程',
   'teacher.tutorialHint': '从一个问题开始，逐步推理，再独立验证。',
@@ -651,6 +844,7 @@ const tutorialStyles = `
 const zh = {
   ...teacherNotesZh,
   ...tutorialZh,
+  ...memoryZh,
   'teacher.title': 'DSH Teacher',
   'teacher.courses': '我的课程',
   'teacher.return': '返回工作台',
@@ -1074,6 +1268,7 @@ const zh = {
 const en = {
   ...teacherNotesEn,
   ...tutorialEn,
+  ...memoryEn,
   'teacher.title': 'DSH Teacher',
   'teacher.courses': 'My courses',
   'teacher.return': 'Back to Teacher',
@@ -2549,7 +2744,7 @@ function injectStyles() {
   if (typeof document === 'undefined') return () => {}
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-quiz'
-  tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles
+  tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles + memoryStyles
   document.head.appendChild(tag)
   return () => tag.remove()
 }
@@ -4883,7 +5078,14 @@ function readHistory(storage = getHistoryStorage()) {
     return unavailable
   }
   if (raw === undefined) raw = null
-  const parsed = parseHistory(raw)
+  let parsed
+  try {
+    parsed = parseHistory(raw)
+  } catch {
+    // Some valid future payloads exceed the JS recursion budget. Do not
+    // classify them as corrupt: that would authorize automatic replacement.
+    return unavailable
+  }
   return {
     status: parsed.status,
     attempts: parsed.attempts,
@@ -5059,10 +5261,10 @@ function appendAttempt(attempt, options = {}) {
 }
 
 // The browser quota is shared across modules. Never evict Quiz data on a
-// quota retry if Tutorial occupies storage or its presence cannot be checked.
+// quota retry if Teacher data occupies storage or its presence cannot be checked.
 function historyCanRetryQuota(storage) {
   try {
-    return !storage.getItem(TUTORIAL_STORAGE_KEY)
+    return !storage.getItem(TUTORIAL_STORAGE_KEY) && !storage.getItem(MEMORY_PROFILE_STORAGE_KEY)
   } catch {
     return false
   }
@@ -9016,7 +9218,340 @@ function tutorialNext(session) {
   }[session.currentStep]
   return actions.includes(candidate) ? candidate : null
 }
-const TEACHER_MODULES = [{"id":"quiz","labelKey":"teacher.quiz","requiresCourse":false},{"id":"notes","labelKey":"teacher.notes","requiresCourse":true},{"id":"lab","labelKey":"teacher.lab","requiresCourse":false},{"id":"tutorial","labelKey":"teacher.tutorial","requiresCourse":true}]
+
+/**
+ * One optional declaration per course. Evidence and inferred conclusions
+ * stay in the replay projection, never in this local value or a backup.
+ */
+const MEMORY_PROFILE_STORAGE_KEY = 'dsh-teacher:memory:v1'
+const MEMORY_PROFILE_MAX_COURSES = 64
+const MEMORY_PROFILE_MAX_BYTES = 64 * 1024
+
+function memoryProfileError(error) {
+  return { ok: false, error }
+}
+
+// Guard against common accidental credential pastes, not arbitrary secrets.
+function memoryProfileText(value) {
+  return tutorialText(value)
+    && !/(?:api[_ -]?key|password|secret|token|密码|密钥)["']?\s*[:=：]|\bbearer\s+\S+|\b(?:sk-|gh[pousr]_|github_pat_)[\w-]{10,}|-----BEGIN [\w ]*PRIVATE KEY-----/i.test(value)
+}
+
+function validMemoryProfile(row) {
+  return historyExactKeys(row, ['courseId', 'goal', 'interests', 'revision', 'updatedAt'])
+    && tutorialCourseKey(row.courseId) && Number.isSafeInteger(row.revision) && row.revision > 0
+    && tutorialTime(row.updatedAt) && memoryProfileText(row.goal) && memoryProfileText(row.interests)
+    && row.goal === row.goal.trim() && row.interests === row.interests.trim() && !!(row.goal || row.interests)
+}
+
+function parseMemoryProfiles(raw) {
+  if (raw === null) return { ok: true, profiles: [] }
+  if (typeof raw !== 'string') return memoryProfileError('corrupt')
+  if (raw.length > MEMORY_PROFILE_MAX_BYTES || utf8ByteLength(raw) > MEMORY_PROFILE_MAX_BYTES) {
+    return memoryProfileError('capacity')
+  }
+  let data
+  try {
+    data = JSON.parse(raw)
+  } catch {
+    return memoryProfileError('corrupt')
+  }
+  if (Number.isInteger(data?.schemaVersion) && data.schemaVersion > 1) return memoryProfileError('unsupported')
+  if (!historyExactKeys(data, ['schemaVersion', 'profiles']) || data.schemaVersion !== 1
+    || !Array.isArray(data.profiles)) return memoryProfileError('corrupt')
+  const { profiles } = data
+  if (profiles.length > MEMORY_PROFILE_MAX_COURSES) return memoryProfileError('capacity')
+  if (!profiles.every(validMemoryProfile) || new Set(profiles.map(row => row.courseId)).size !== profiles.length) {
+    return memoryProfileError('corrupt')
+  }
+  return { ok: true, profiles }
+}
+
+function readMemoryProfile(courseId, storage = getHistoryStorage()) {
+  if (!tutorialCourseKey(courseId)) return memoryProfileError('invalid')
+  try {
+    const state = parseMemoryProfiles(storage.getItem(MEMORY_PROFILE_STORAGE_KEY))
+    if (!state.ok) return state
+    return { ok: true, profile: state.profiles.find(row => row.courseId === courseId) ?? null }
+  } catch {
+    return memoryProfileError('unavailable')
+  }
+}
+
+function writeMemoryProfile(storage, courseId, previous, profile, degraded) {
+  const original = storage.getItem(MEMORY_PROFILE_STORAGE_KEY)
+  const state = parseMemoryProfiles(original)
+  if (!state.ok) return state
+  const { profiles } = state
+  const index = profiles.findIndex(row => row.courseId === courseId)
+  if (!historyJsonEqual(profiles[index] ?? null, previous)) return memoryProfileError('conflict')
+  if (profile === null) profiles.splice(index, 1)
+  else if (index === -1) profiles.push(profile)
+  else profiles[index] = profile
+  const raw = JSON.stringify({ schemaVersion: 1, profiles })
+  if (profiles.length > MEMORY_PROFILE_MAX_COURSES || utf8ByteLength(raw) > MEMORY_PROFILE_MAX_BYTES) {
+    return memoryProfileError('capacity')
+  }
+  // Without Web Locks this detects intervening changes, but cannot make
+  // localStorage compare-and-swap atomic across browsing contexts.
+  if (degraded && storage.getItem(MEMORY_PROFILE_STORAGE_KEY) !== original) return memoryProfileError('conflict')
+  try {
+    if (profiles.length) storage.setItem(MEMORY_PROFILE_STORAGE_KEY, raw)
+    else storage.removeItem(MEMORY_PROFILE_STORAGE_KEY)
+  } catch (error) {
+    return memoryProfileError(historyIsQuotaError(error) ? 'quota' : 'unavailable')
+  }
+  return degraded ? { ok: true, profile, degraded: true } : { ok: true, profile }
+}
+
+async function saveMemoryProfile(courseId, previous, input, now, options = {}) {
+  if (!tutorialCourseKey(courseId) || !tutorialTime(now)
+    || (previous !== null && (!validMemoryProfile(previous) || previous.courseId !== courseId))
+    || (input === null && previous === null)) return memoryProfileError('invalid')
+  // Snapshot the declaration the learner submitted before waiting for a lock.
+  const expected = previous === null ? null : { ...previous }
+  let profile = null
+  if (input !== null) {
+    if (!historyExactKeys(input, ['goal', 'interests'])) return memoryProfileError('invalid')
+    const { goal, interests } = input
+    if (!memoryProfileText(goal) || !memoryProfileText(interests)) return memoryProfileError('invalid')
+    profile = {
+      courseId, goal: goal.trim(), interests: interests.trim(),
+      revision: (expected?.revision ?? 0) + 1, updatedAt: now,
+    }
+    if (!validMemoryProfile(profile) || (expected && now < expected.updatedAt)) return memoryProfileError('invalid')
+  }
+  try {
+    const storage = options.storage === undefined ? getHistoryStorage() : options.storage
+    const locks = options.locks === undefined ? globalThis.navigator?.locks : options.locks
+    const write = degraded => writeMemoryProfile(storage, courseId, expected, profile, degraded)
+    if (!locks?.request) return write(true)
+    return await locks.request(MEMORY_PROFILE_STORAGE_KEY, () => write(false))
+  } catch {
+    return memoryProfileError('unavailable')
+  }
+}
+
+/**
+ * Course-local, read-only projections of the two retained stores. Never pass
+ * tutorial observations to Quiz scoring, diagnosis, BKT or review scheduling.
+ * No cache: clearing either source removes its inferences on the next replay.
+ */
+
+function memoryRange(available, events, field = 'timestamp') {
+  // Both adapters return validated events in chronological order.
+  return { available, count: events.length, from: events[0]?.[field] ?? null, to: events.at(-1)?.[field] ?? null }
+}
+
+function memoryCourseDecks(course, decks) {
+  if (!tutorialCourseKey(course?.id) || !Array.isArray(course.deckIds) || !Array.isArray(decks)) return []
+  const assigned = new Set(course.deckIds)
+  const unique = new Map()
+  for (const deck of decks) {
+    if (typeof deck?.id !== 'string' || !HISTORY_DECK_ID_PATTERN.test(deck.id) || !assigned.has(deck.id)) continue
+    unique.set(deck.id, unique.has(deck.id) ? null : deck)
+  }
+  return [...unique.values()].filter(deck => deck && (deck.courseId === undefined || deck.courseId === course.id))
+}
+
+// These are task proxies, not measured abilities. Do not infer demand or
+// difficulty from prose, a current deck revision or the old "transfer" mode.
+function memoryQuizDimension(item) {
+  if (item.reason === 'multi-knowledge') return 'integration'
+  if (!item.independent) return null
+  if (item.variantType === 'transfer') return 'transfer'
+  return !item.variantType || item.variantType === 'original' ? 'recall' : 'application'
+}
+
+function memoryQuizAdapter({ courseId, decks, history, now }) {
+  const available = ['empty', 'ok'].includes(history?.status) && Array.isArray(history.attempts)
+  const assigned = new Set(decks.map(deck => deck.id))
+  const attempts = available ? history.attempts.filter(item => assigned.has(item?.deckId)) : []
+  // Include untagged first encounters when determining later independence.
+  const { evidence, retained } = deriveQuizEvidence(attempts, now)
+  const byId = new Map(retained.map(item => [item.id, item]))
+  const observations = evidence.map(item => {
+    const attempt = byId.get(item.eventId)
+    return {
+      source: 'quiz', courseId, eventId: item.eventId, knowledgeId: item.knowledgeId,
+      timestamp: item.timestamp, method: 'exact-set', taskType: item.variantType ?? 'choice',
+      schemaVersion: attempt.eventSchemaVersion ?? 1, referenceVersion: attempt.questionVersion,
+      difficulty: null, dimension: memoryQuizDimension(item), independent: item.independent,
+      outcome: item.outcome, confirmation: null, exposed: attempt.explanationViewedBefore,
+      uncertainty: item.independent ? 'uncalibrated' : item.reason,
+    }
+  })
+  return {
+    observations, coverage: memoryRange(available, retained, 'submittedAt'),
+    model: new Map(buildStudentModel(evidence).map(row => [row.knowledgeId, row])),
+    schedule: new Map(buildReviewSchedule(evidence, now).map(row => [row.knowledgeId, row])),
+  }
+}
+
+function memoryTutorialAdapter({ courseId, tutorial, now }) {
+  const empty = available => ({ observations: [], goal: null, coverage: memoryRange(available, []) })
+  if (tutorial?.ok !== true || !Array.isArray(tutorial.sessions) || !Array.isArray(tutorial.events)) return empty(false)
+  const matches = tutorial.sessions.filter(session => session?.courseId === courseId)
+  if (!matches.length) return empty(true)
+  const [session] = matches
+  if (matches.length !== 1 || !validateTutorialSession(session)) return empty(false)
+  // A detached assessment, conflicting revision, or forged session is not a
+  // valid source. Unknown envelope kinds stay in their store, never projected.
+  const timeline = tutorial.events.filter(event => event && tutorialKnownEvent(event)
+    && event.payload?.sessionId === session.sessionId)
+  if (!validateTutorialReplay(session, timeline)) return empty(false)
+  const events = timeline.filter(event => event.timestamp <= now)
+  const observations = []
+  let prompt = 'ask'
+  for (const event of events) {
+    const { action, step, review, exposed } = event.payload
+    if (step !== 'respond' && step !== 'review') prompt = step
+    // A response is practice even if no review follows or the learner
+    // rejects the assessment. Use it only to interrupt a retention gap.
+    const practice = TUTORIAL_EXPOSURES.includes(action) || action === 'respond'
+    if (!practice && !review) continue
+    const multiple = event.knowledgeIds.length > 1
+    const outcome = practice ? 'practice' : review.decision === 'reject' ? 'rejected'
+      : multiple || review.inconclusive ? 'inconclusive'
+        : review.hasMissing || review.hasMisconception ? 'candidate' : 'reviewed'
+    for (const knowledgeId of event.knowledgeIds) {
+      observations.push({
+        source: 'tutorial', courseId, eventId: event.id, knowledgeId, timestamp: event.timestamp,
+        method: practice ? 'activity' : 'rubric', taskType: prompt, schemaVersion: event.schemaVersion,
+        referenceVersion: session.policyVersion, difficulty: null, independent: false, exposed,
+        confirmation: review?.decision ?? null, outcome,
+        hasMissing: review?.hasMissing ?? false, hasMisconception: review?.hasMisconception ?? false,
+        dimension: practice || outcome === 'rejected' ? null : multiple ? 'integration' : 'explanation',
+        uncertainty: multiple ? 'multi-knowledge' : 'unverified',
+      })
+    }
+  }
+  const active = events.length && !['finish', 'cancel'].includes(events.at(-1).payload.action)
+  return { observations, goal: active ? session.goal : null, coverage: memoryRange(true, events) }
+}
+
+function memoryCompareObservations(a, b) {
+  return a.timestamp - b.timestamp || learningCoreCompareCodePoints(a.source, b.source)
+    || learningCoreCompareCodePoints(a.eventId, b.eventId) || learningCoreCompareCodePoints(a.knowledgeId, b.knowledgeId)
+}
+
+function memorySkillRow(knowledgeId, observations, model, review) {
+  const dimensions = { recall: 0, explanation: 0, application: 0, integration: 0, transfer: 0 }
+  const retention = { success: 0, failure: 0 }
+  let lastCandidate = null
+  let tutorialCount = 0
+  let anchor = null
+  for (const item of observations) {
+    if (item.dimension) dimensions[item.dimension]++
+    if (item.source === 'tutorial') {
+      if (item.outcome === 'rejected') continue
+      if (item.outcome !== 'practice') tutorialCount++
+      if (item.outcome === 'candidate') lastCandidate = item.timestamp
+    }
+    // Delayed verification is separate from the review schedule. The previous
+    // observation must be independent success. Intervening practice or hints
+    // break the gap even when they cannot change BKT or a review deadline.
+    if (item.independent && anchor !== null && item.timestamp - anchor >= REVIEW_DAY_MS) {
+      retention[item.outcome]++
+    }
+    anchor = item.independent && item.outcome === 'success' ? item.timestamp : null
+  }
+  const successfulEvidenceCount = model?.successfulEvidenceCount ?? 0
+  const failedEvidenceCount = model?.failedEvidenceCount ?? 0
+  // A later success challenges a skill-level gap. It cannot resolve any
+  // specific misconception without the existing targeted Quiz diagnosis.
+  const candidate = lastCandidate !== null
+  const counterEvidence = candidate && successfulEvidenceCount > 0 && model.lastIndependentSuccessAt > lastCandidate
+  let status = model || tutorialCount ? 'unknown' : 'none'
+  if (successfulEvidenceCount && (failedEvidenceCount || (candidate && !counterEvidence))) status = 'unstable'
+  else if (failedEvidenceCount) status = 'weak'
+  else if (counterEvidence) status = 'countered'
+  else if (candidate) status = 'candidate'
+  else if (successfulEvidenceCount) status = 'supported'
+  return {
+    knowledgeId, status, candidate, counterEvidence, dimensions, retention, tutorialCount,
+    due: ['due', 'overdue'].includes(review?.status), nextReviewAt: review?.nextReviewAt ?? null,
+    independentEvidenceCount: model?.independentEvidenceCount ?? 0, successfulEvidenceCount, failedEvidenceCount,
+    masteryEstimate: model?.masteryEstimate ?? null,
+  }
+}
+
+function buildLearningMemory({ course, decks, history, tutorial, now }) {
+  if (!tutorialTime(now)) throw new RangeError('Memory replay requires an epoch time')
+  const courseId = tutorialCourseKey(course?.id) ? course.id : null
+  const assigned = memoryCourseDecks(course, decks)
+  const quiz = memoryQuizAdapter({ courseId, decks: assigned, history, now })
+  const tutor = memoryTutorialAdapter({ courseId, tutorial, now })
+  const groups = new Map()
+  const include = id => {
+    if (typeof id === 'string' && HISTORY_STABLE_ID_PATTERN.test(id)) groups.set(id, [])
+  }
+  for (const deck of assigned) {
+    if (Array.isArray(deck.knowledgeGraph)) {
+      for (const node of deck.knowledgeGraph) include(node?.id)
+    }
+    if (!Array.isArray(deck.questions)) continue
+    for (const question of deck.questions) {
+      if (Array.isArray(question?.knowledgeIds)) question.knowledgeIds.forEach(include)
+    }
+  }
+  const observations = [...quiz.observations, ...tutor.observations].sort(memoryCompareObservations)
+  for (const item of observations) {
+    if (!groups.has(item.knowledgeId)) groups.set(item.knowledgeId, [])
+    groups.get(item.knowledgeId).push(item)
+  }
+  const rows = [...groups.keys()].sort(learningCoreCompareCodePoints).map(id =>
+    memorySkillRow(id, groups.get(id), quiz.model.get(id), quiz.schedule.get(id)))
+  const recent = observations.filter(item => item.outcome !== 'practice').slice(-12).reverse()
+  return { rows, recent, coverage: { bounded: true, quiz: quiz.coverage, tutorial: tutor.coverage }, goal: tutor.goal }
+}
+
+// Memory is a projection, never an alternate source of grades. A summary
+// intentionally omits event IDs, goal text from Tutorial, and model prose.
+function memorySummaryExport(courseId, summary, preferences, now) {
+  const range = ({ available, count, from, to }) => ({ available, count, from, to })
+  const { quiz, tutorial } = summary.coverage
+  return {
+    schemaVersion: 1, type: 'course-summary', courseId, exportedAt: now,
+    coverage: { bounded: true, assignment: 'current-decks', quiz: range(quiz), tutorial: range(tutorial) },
+    skills: summary.rows.map(({ knowledgeId, status, due, nextReviewAt, independentEvidenceCount,
+      successfulEvidenceCount, failedEvidenceCount, tutorialCount, candidate, counterEvidence, retention }) =>
+      ({ knowledgeId, status, due, nextReviewAt, independentEvidenceCount, successfulEvidenceCount,
+        failedEvidenceCount, tutorialCount, candidate, counterEvidence,
+        retention: retention && { success: retention.success, failure: retention.failure } })),
+    ...(preferences?.courseId === courseId
+      ? { preferences: { goal: preferences.goal, interests: preferences.interests } } : {}),
+  }
+}
+
+// Runs inside the same lock as Quiz submissions. Do not repair, migrate or
+// back up on a privacy action. A changed snapshot requires fresh consent.
+function removeMemoryQuizEvents(course, expectedRaw, storage = getHistoryStorage()) {
+  if (!tutorialCourseKey(course?.id) || !Array.isArray(course.deckIds)) return { ok: false, error: 'invalid' }
+  const current = readHistory(storage)
+  if (current.status === 'unavailable') return { ok: false, error: 'unavailable' }
+  if (current.raw !== expectedRaw) return { ok: false, error: 'conflict' }
+  if (current.status !== 'ok' || current.legacy || current.dropped || current.duplicates
+    || !historyExactKeys(JSON.parse(current.raw), ['schemaVersion', 'events'])) {
+    return { ok: false, error: 'unsupported' }
+  }
+  const ids = new Set(course.deckIds)
+  const retained = current.events.filter(event => {
+    const record = quizAttemptFromEvent(event) || qualityFeedbackFromEvent(event)
+    return !record || !ids.has(record.deckId)
+  })
+  const removed = current.events.length - retained.length
+  if (!removed) return { ok: false, error: 'unavailable' }
+  try {
+    const serialized = serializeLearningStore(retained)
+    if (storage.getItem(HISTORY_KEY) !== expectedRaw) return { ok: false, error: 'conflict' }
+    storage.setItem(HISTORY_KEY, serialized)
+    return { ok: true, removed }
+  } catch (error) {
+    return { ok: false, error: historyIsQuotaError(error) ? 'quota' : 'unavailable' }
+  }
+}
+const TEACHER_MODULES = [{"id":"quiz","labelKey":"teacher.quiz","requiresCourse":false},{"id":"notes","labelKey":"teacher.notes","requiresCourse":true},{"id":"lab","labelKey":"teacher.lab","requiresCourse":false},{"id":"tutorial","labelKey":"teacher.tutorial","requiresCourse":true},{"id":"memory","labelKey":"teacher.memory","requiresCourse":true}]
 window.__ModuleLoader__.load({
   id: 'dsh-quiz-tutorial',
   factory(require) {
@@ -13038,6 +13573,195 @@ function MermaidDiagram({ code, t }) {
             h('small', null, tr('limit')))))
     }
 
+// Read on entry, refresh and source changes. Keystrokes do not replay
+    // the evidence history. No inferred value is persisted by this page.
+    function MemoryPage({ course, decks, t }) {
+      const tr = (name, args) => t('memory.' + name, args)
+      const [snapshot, setSnapshot] = useState(null)
+      const [draft, setDraft] = useState({ goal: '', interests: '' })
+      const [include, setInclude] = useState(false)
+      const [message, setMessage] = useState(null)
+      const [busy, setBusy] = useState(false)
+      const [limit, setLimit] = useState(20)
+      const pending = useRef(false)
+      const alive = useRef(false)
+
+      function read() {
+        const history = readHistory()
+        const tutorial = readTutorialStore()
+        const preferences = readMemoryProfile(course.id)
+        const now = Date.now()
+        const view = buildLearningMemory({ course, decks, history, tutorial, now })
+        const assigned = new Set(course.deckIds)
+        const canRemoveQuiz = history.events.some(event => {
+          const record = quizAttemptFromEvent(event) || qualityFeedbackFromEvent(event)
+          return record && assigned.has(record.deckId)
+        })
+        const incomplete = history.invalidQuizEvents || history.dropped || history.duplicates
+        return { view, now, preferences, raw: history.raw, canRemoveQuiz, incomplete,
+          session: tutorial.ok && tutorial.sessions.find(s => s.courseId === course.id) }
+      }
+      function refresh(notice = null) {
+        const data = read()
+        const profile = data.preferences.profile
+        setDraft({ goal: profile?.goal || '', interests: profile?.interests || '' })
+        setInclude(false)
+        setSnapshot(data)
+        setMessage(notice)
+      }
+      useEffect(() => {
+        alive.current = true
+        refresh()
+        const changed = e => {
+          if (e.key === null || [HISTORY_KEY, TUTORIAL_STORAGE_KEY, MEMORY_PROFILE_STORAGE_KEY].includes(e.key)) {
+            setDraft({ goal: '', interests: '' })
+            setSnapshot(null)
+            setInclude(false)
+            setMessage('changed')
+          }
+        }
+        window.addEventListener?.('storage', changed)
+        return () => {
+          alive.current = false
+          window.removeEventListener?.('storage', changed)
+        }
+      }, [course.id])
+      async function run(work) {
+        if (pending.current) return
+        pending.current = true
+        setBusy(true)
+        setMessage(null)
+        try {
+          const result = await work()
+          if (!alive.current || !result) return
+          if (result.ok) refresh(result.degraded ? 'degraded' : 'saved')
+          else setMessage(result.error || 'unavailable')
+        } catch {
+          setMessage('unavailable')
+        } finally {
+          pending.current = false
+          if (alive.current) setBusy(false)
+        }
+      }
+      function submit(event) {
+        event.preventDefault()
+        run(() => saveMemoryProfile(course.id, snapshot.preferences.profile, draft, Date.now()))
+      }
+      function removeProfile() {
+        if (window.confirm(tr('retractConfirm'))) {
+          run(() => saveMemoryProfile(course.id, snapshot.preferences.profile, null, Date.now()))
+        }
+      }
+      function removeTutorial() {
+        if (window.confirm(t('tutorial.erase'))) run(() => deleteTutorialSession(snapshot.session))
+      }
+      async function currentScope() {
+        const live = await teacherRequest('overview')
+        const fresh = quizCourseSnapshot(live, course)
+        const ids = new Set(fresh?.decks.map(d => d.id))
+        const assigned = live.courses.find(c => c.id === course.id)
+        return alive.current && fresh && ids.size === course.deckIds.length
+          && assigned.deckIds.length === ids.size && course.deckIds.every(id => ids.has(id))
+      }
+      function removeQuiz() {
+        if (!window.confirm(tr('removeQuizConfirm'))) return
+        run(() => quizHistoryWrite(async () => {
+          // Another tab may hold the lock while the Host changes assignment.
+          // Check the catalogue only after entering the write queue.
+          if (!await currentScope()) return { ok: false, error: 'changedScope' }
+          return removeMemoryQuizEvents(course, snapshot.raw)
+        }))
+      }
+      function download() {
+        run(async () => {
+          if (!await currentScope()) return { ok: false, error: 'changedScope' }
+          const data = read()
+          if (!historyJsonEqual(data.view, snapshot.view)
+            || (include && !historyJsonEqual(data.preferences, snapshot.preferences))) {
+            return { ok: false, error: 'conflict' }
+          }
+          const value = memorySummaryExport(course.id, data.view, include ? data.preferences.profile : null, data.now)
+          const file = document.createElement('a')
+          file.href = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }))
+          file.download = 'learning-summary-' + course.id + '.json'
+          file.click()
+          setTimeout(() => URL.revokeObjectURL(file.href), 1000)
+          setInclude(false)
+        })
+      }
+      const button = (key, onClick, primary = false) => h('button', { type: 'button', onClick, disabled: busy,
+        'data-memory': key, className: primary ? 'dsht-primary' : '' }, tr(key))
+      const date = timestamp => Number.isFinite(timestamp)
+        ? new Date(timestamp).toLocaleDateString(t('tutorial.language') === 'en' ? 'en-GB' : 'zh-CN') : '—'
+      const title = h('header', { className: 'dsht-heading' },
+        h('div', null, h('small', null, course.title), h('h1', null, t('teacher.memory'))),
+        button('reload', () => refresh()))
+      const notice = message ? h('p', { role: message === 'saved' ? 'status' : 'alert' }, tr(message)) : null
+      if (!snapshot) return h('main', { className: 'dsht-controls dsht-memory' }, title, notice)
+      const { view, preferences, session } = snapshot
+      const { coverage, rows, recent } = view
+      const partial = !coverage.quiz.available || !coverage.tutorial.available || snapshot.incomplete
+      const card = (key, ...children) => h('section', { className: 'mem-card' }, h('h2', null, tr(key)), ...children)
+      const actions = (...children) => h('div', { className: 'dsht-actions' }, ...children)
+      const field = key => h('label', null, tr(key), h('input', { name: key, value: draft[key], maxLength: 240,
+        onChange: e => setDraft({ ...draft, [key]: e.target.value }), disabled: busy }))
+      const count = (key, match) => h('div', null, h('strong', null, rows.filter(match).length), tr(key))
+      const range = key => {
+        const item = coverage[key]
+        return h('div', { className: 'mem-row' }, h('strong', null, tr(key)),
+          h('span', null, item.available ? tr(item.count === 1 ? 'single' : 'records', { n: item.count }) : tr('unavailable')),
+          item.count ? h('small', null, date(item.from), ' – ', date(item.to)) : null)
+      }
+      function skill(row) {
+        const { knowledgeId, retention } = row
+        return h('details', { key: knowledgeId, className: 'mem-skill' },
+          h('summary', null, h('strong', null, knowledgeId), h('span', null, tr(row.status)),
+            row.due ? h('b', null, tr('due')) : null),
+          h('p', null, tr('independent'), ' · ', row.successfulEvidenceCount, ' / ', row.independentEvidenceCount,
+            ' · ', tr('retention'), ' ', retention.success, ' / ', retention.success + retention.failure),
+          h('p', null, Object.entries(row.dimensions).map(([name, n]) => tr(name) + ' ' + n).join(' · ')),
+          row.nextReviewAt != null ? h('small', null, tr('dueAt'), ' · ', date(row.nextReviewAt)) : null)
+      }
+      return h('main', { className: 'dsht-controls dsht-memory', 'aria-busy': busy },
+        title, notice, partial ? h('p', { role: 'alert' }, tr('partial')) : null,
+        h('div', { className: 'mem-metrics' },
+          count('weaknesses', row => ['weak', 'unstable'].includes(row.status)),
+          count('hypotheses', row => row.candidate && !row.counterEvidence),
+          count('due', row => row.due)),
+        h('div', { className: 'mem-columns' },
+          h('div', { className: 'mem-stack' },
+            card('skills', h('small', null, tr('scope')),
+              rows.length ? rows.slice(0, limit).map(skill) : h('p', null, tr('empty')),
+              rows.length > limit ? button('more', () => setLimit(limit + 20)) : null,
+              h('small', null, tr('retentionRule'))),
+            card('timeline', recent.length ? recent.map((item, i) =>
+              h('div', { className: 'mem-row', key: i },
+                h('strong', null, item.knowledgeId), h('span', null, tr(item.outcome)),
+                h('small', null, date(item.timestamp), ' · ', tr(item.source), ' · ',
+                  tr(item.independent ? 'independent' : 'assisted'), item.exposed ? ' · ' + tr('exposed') : ''),
+                h('details', null, h('summary', null, tr('origin')),
+                  h('p', null, tr('event'), ' · ', h('code', null, item.eventId)),
+                  h('p', null, tr('ref'), ' · ', item.referenceVersion),
+                  h('p', null, tr('assessment'), ' · ', item.method, ' · ', item.taskType),
+                  h('p', null, tr('ambiguity'), ' · ', item.uncertainty),
+                  item.confirmation ? h('p', null, tr('review'), ' · ', t('tutorial.' + item.confirmation)) : null)))
+              : h('p', null, tr('empty')))),
+          h('aside', { className: 'mem-stack' },
+            card('identity', view.goal ? h('p', null, tr('tutorialGoal'), ' · ', view.goal) : null,
+              preferences.ok ? h('form', { onSubmit: submit },
+                field('goal'), field('interests'), h('small', null, tr('privacy')),
+                actions(h('button', { type: 'submit', className: 'dsht-primary', disabled: busy }, tr('save')),
+                  preferences.profile ? button('retract', removeProfile) : null))
+                : h('p', { role: 'alert' }, tr(preferences.error))),
+            card('coverage', range('quiz'), range('tutorial'), h('small', null, tr('intro')),
+              preferences.profile ? h('label', { className: 'mem-toggle' }, h('input', { type: 'checkbox',
+                disabled: busy, checked: include, onChange: e => setInclude(e.target.checked) }), tr('include')) : null,
+              button('export', download)),
+            card('controls', h('small', null, tr('deleteInfo')),
+              session ? button('removeTutorial', removeTutorial) : null,
+              snapshot.canRemoveQuiz ? button('removeQuiz', removeQuiz) : null))))
+    }
+
 /** Teacher shell. Quiz owns its progress, navigation and history as before. */
 
     const TEACHER_ACTIVE_KEY = 'dsh-teacher:activeCourse'
@@ -13046,6 +13770,7 @@ function MermaidDiagram({ code, t }) {
       const paths = {
         teacher: 'M2 8l10-5 10 5-10 5L2 8z M6 10v6q6 5 12 0v-6M22 8v8',
         quiz: 'M5 3h14v18H5z M8 8l1.5 1.5L12 7m2 1h2M8 15l1.5 1.5L12 14m2 1h2',
+        memory: 'M5 4h14v16H5zM3 8h4M3 12h4M3 16h4M10 9h6M10 13h6',
         tutorial: 'M3 4h18v13H9l-5 4v-4H3z M7 9h10M7 13h6',
         notes: 'M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14',
         lab: 'M8 3h8M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3M8 14h8',
@@ -13281,9 +14006,11 @@ function MermaidDiagram({ code, t }) {
               data.errors.map((message, index) => h('p', { key: index }, message))) : null,
             plan ? suggestion() : null,
             data && course ? h(React.Fragment, null,
-              h('h2', null, t('teacher.modules')),
+              h('div', { className: 'dsht-heading dsht-tools-heading' },
+                h('h2', null, t('teacher.modules')),
+                button(t('teacher.memory'), () => open('memory'), h(TeacherIcon, { name: 'memory' }), 'dsht-link')),
               h('div', { className: 'dsht-grid dsht-tools' },
-                available.map(item => h('button', {
+                available.filter(item => item.id !== 'memory').map(item => h('button', {
                   type: 'button', key: item.id, className: 'dsht-card', onClick: () => open(item.id),
                 }, h('span', { className: 'dsht-card-top' },
                   h('span', { className: 'dsht-icon', 'data-module': item.id }, h(TeacherIcon, { name: item.id })), h(ChevronIcon)),
@@ -13363,7 +14090,7 @@ function MermaidDiagram({ code, t }) {
       }
     }
 
-    const panels = { "quiz": QuizPage, "notes": NotesPage, "lab": LabPage, "tutorial": TutorialPage }
+    const panels = { "quiz": QuizPage, "notes": NotesPage, "lab": LabPage, "tutorial": TutorialPage, "memory": MemoryPage }
     function teacherPanel(id) { return Object.hasOwn(panels, id) ? panels[id] : null }
 
     return pluginFace()

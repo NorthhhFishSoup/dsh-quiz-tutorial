@@ -1162,7 +1162,14 @@ function readHistory(storage = getHistoryStorage()) {
     return unavailable
   }
   if (raw === undefined) raw = null
-  const parsed = parseHistory(raw)
+  let parsed
+  try {
+    parsed = parseHistory(raw)
+  } catch {
+    // Some valid future payloads exceed the JS recursion budget. Do not
+    // classify them as corrupt: that would authorize automatic replacement.
+    return unavailable
+  }
   return {
     status: parsed.status,
     attempts: parsed.attempts,
@@ -1338,10 +1345,10 @@ function appendAttempt(attempt, options = {}) {
 }
 
 // The browser quota is shared across modules. Never evict Quiz data on a
-// quota retry if Tutorial occupies storage or its presence cannot be checked.
+// quota retry if Teacher data occupies storage or its presence cannot be checked.
 function historyCanRetryQuota(storage) {
   try {
-    return !storage.getItem(TUTORIAL_STORAGE_KEY)
+    return !storage.getItem(TUTORIAL_STORAGE_KEY) && !storage.getItem(MEMORY_PROFILE_STORAGE_KEY)
   } catch {
     return false
   }

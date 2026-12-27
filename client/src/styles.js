@@ -1053,7 +1053,7 @@ function injectStyles() {
   if (typeof document === 'undefined') return () => {}
   const tag = document.createElement('style')
   tag.dataset.plugin = 'dsh-quiz'
-  tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles
+  tag.textContent = CSS + teacherStyles + teacherNotesStyles + tutorialStyles + memoryStyles
   document.head.appendChild(tag)
   return () => tag.remove()
 }
