@@ -1,6 +1,6 @@
 # Architecture: Learning Core and the Quiz module
 
-This document describes the **implemented** v1.6.0 architecture (unreleased;
+This document describes the **implemented** v1.7.0 architecture (unreleased;
 `package.json` still says `1.2.0` because no release/version change was
 authorized) and the **planned** path to DSH Teacher. The package, plugin
 identity and storage keys are unchanged by this architectural step.
@@ -9,6 +9,7 @@ identity and storage keys are unchanged by this architectural step.
 
 **Implemented now**
 
+- [Knowledge map](knowledge-graph.md) over explicit cross-deck prerequisite edges.
 - [Question quality review](item-quality.md) by current item version, with independent local feedback.
 - [Adaptive question selection](adaptive-selection.md) over existing local decks.
   A pure Quiz selector ranks fresh single-skill tasks using the schedule,
@@ -48,7 +49,7 @@ identity and storage keys are unchanged by this architectural step.
 - A standalone Learning Core package or module system outside this plugin.
 - Quiz, Tutorial, Knowledge, Student Model, Review, Experiment and Teacher
   Agent modules as separate runtime modules.
-- A knowledge graph, IRT/DKT/VAE/RL models,
+- IRT/DKT/VAE/RL models,
   fitted item parameters, multi-step teaching policies and v2.0 DSH Teacher migration.
 - A generic event bus, plugin registry, IndexedDB/sync backend, or server-side
   learning data route.
@@ -66,6 +67,7 @@ No placeholder module or empty directory is created for the planned modules.
 | `client/src/student-model.js` | Weighted BKT replay over knowledge evidence. | Learning Core |
 | `client/src/review-scheduler.js` | Derive elapsed-day review windows from evidence and an explicit clock. | Learning Core |
 | `client/src/adaptive-selection.js` | Check exposure and novelty, rank independent questions and return metadata only. | Quiz state, evidence and BKT helpers |
+| `client/src/knowledge-graph.js` | Combine explicit prerequisite declarations and identify safe practice candidates. | Learning Core and quiz IDs |
 | `client/src/item-quality.js` | Per-version item feedback and distractor analysis. | Quiz evidence and history |
 | `client/src/analytics.js` | Assemble period diagnostics, all-time student rows and recommendations. | Learning Core, diagnosis, evidence adapter, model, scheduler, adaptive selection |
 | `client/src/review-request.js` | Format selected summaries for manual copy. | Diagnosis text sanitization |
@@ -327,7 +329,7 @@ source/type validator and quiz code must not parse its payload.
 - There is no package or plugin rename, no release version change, no new
   runtime dependency, no new Host route/tool, and no network/telemetry.
 
-## Migration path (v1.6.0 implemented; later versions planned)
+## Migration path (v1.7.0 implemented; later versions planned)
 
 1. **v1.3.0 (implemented, unreleased)** — misconception evidence/diagnosis
    states, quiz event v2 snapshots, explicit variant/verification metadata and
@@ -341,8 +343,8 @@ source/type validator and quiz code must not parse its payload.
    Selecting a recommendation opens normal practice. Only submission writes an event.
 4. **v1.6.0 (implemented, unreleased)** — question quality evaluation adds quiz-specific event
    validators and analytics; unknown event types remain opaque.
-5. **v1.7.0** — knowledge graph/dependency metadata extends knowledge ids and
-   relations; it is not assumed by v1.3.
+5. **v1.7.0 (implemented, unreleased)** — explicit knowledge relations and
+   cross-deck prerequisites can guide independent practice.
 6. **v2.0.0** — extract the quiz module from the plugin and introduce the
    other DSH Teacher modules. Only then should storage paths/packages be
    renamed or split.

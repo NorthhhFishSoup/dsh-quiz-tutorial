@@ -106,6 +106,9 @@ const LIMITS = Object.freeze({
   diagnosisLabel: 200,
   knowledgeIds: 20,
   knowledgeId: 80,
+  knowledgeNodes: 200,
+  knowledgeLabel: 100,
+  prerequisites: 20,
   variantFamilyId: 80,
   verificationTargets: 20,
 })
@@ -116,10 +119,12 @@ const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
   "title": "题集标题（必填）",
   "subject": "学科/课程，如 机器学习、SQL（必填）",
   "description": "一句话说明（可选）",
+  "knowledgeGraph": [{"id": "ml.kmeans", "label": "K 均值聚类", "prerequisites": ["math.distance"]}],
   "notes": [{"title": "速查卡标题", "body": "公式/要点正文"}],
   "questions": [{
     "id": "q1",
     "topic": "考点名（必填）",
+    "knowledgeIds": ["ml.kmeans"],
     "level": "难度·题型，如 进阶·找错（≤20 字）",
     "prompt": "题干（必填）",
     "inputs": [{"label": "X", "matrix": [[1,2],[3,4]]}, {"label": "b", "scalar": -1}],
@@ -145,6 +150,8 @@ const DECK_SCHEMA_HINT = `deck JSON 结构（必填项见括号）：
 可选误区元数据：错误选项可带 diagnosis {id, knowledgeId, label, category}；id 必填、稳定且匹配 ^[a-z0-9][a-z0-9._-]{0,79}$，
 knowledgeId 可省略或同格式；label ≤200 字；category 只能是 definition/condition/concept/strategy/calculation/counterexample/transfer；
 保留 note 自由文本，不要把诊断信息只写在 note 里。可选 variantFamilyId（同一变式家族）与 knowledgeIds（知识点 id 数组）。
+题集顶层可选 knowledgeGraph，最多 200 个节点，每个节点只含 id、可选 label（非空单行纯文本，≤100 字）和可选 prerequisites（最多 20 个先修知识点 id）。
+节点和先修 id 与 knowledgeIds 使用相同的稳定格式。先修节点可在其他题集定义。节点和每组先修 id 不得重复，不能依赖自身或在本题集内形成环。
 可选变式/验证元数据：题目可带 variant {type, source?}；type 只能是 original/parameter/structural/counterexample/inverse/transfer；
 source 指向来源题 {deckId, questionId, questionVersion?}，deckId 须匹配 ^[a-z0-9][a-z0-9_-]{0,63}$、questionId ≤64 字符，
 questionVersion 可选且须匹配 ^qfv1:[0-9a-f]{16}$；source 仅作信息性来源快照，Host 不检查来源题是否存在，
@@ -664,6 +671,73 @@ function normalizeAnswerFields(question, options, path, errors) {
   return { answers: [...question.answers].sort((left, right) => left - right) }
 }
 
+/** Validate this deck's graph only. References to nodes outside it are allowed. */
+function normalizeKnowledgeGraph(raw) {
+  if (raw === undefined) return {}
+  if (!Array.isArray(raw) || raw.length > LIMITS.knowledgeNodes) {
+    return { error: `knowledgeGraph 必须是数组，最多 ${LIMITS.knowledgeNodes} 个节点` }
+  }
+  const nodes = new Map()
+  const stableId = value => typeof value === 'string' && DIAGNOSIS_ID_PATTERN.test(value.trim())
+  for (const [i, entry] of raw.entries()) {
+    const at = `knowledgeGraph[${i + 1}]`
+    if (!isRecord(entry)) return { error: `${at} 必须是对象` }
+    if (Object.keys(entry).some(key => !['id', 'label', 'prerequisites'].includes(key))) {
+      return { error: `${at} 只能包含 id、label 和 prerequisites` }
+    }
+    if (!stableId(entry.id)) return { error: `${at}.id 必须是合法的稳定知识点 id` }
+    const id = entry.id.trim()
+    if (nodes.has(id)) return { error: `${at}.id 重复：${id}` }
+    const node = { id }
+    if (entry.label !== undefined) {
+      const label = typeof entry.label === 'string' ? entry.label.trim() : ''
+      if (!label || label.length > LIMITS.knowledgeLabel || /[\u0000-\u001f\u007f-\u009f\u2028\u2029]|<\/?[a-z!][^>]*>/i.test(label)) {
+        return { error: `${at}.label 必须是非空单行纯文本，最多 ${LIMITS.knowledgeLabel} 字符` }
+      }
+      node.label = label
+    }
+    if (entry.prerequisites !== undefined) {
+      const list = entry.prerequisites
+      if (!Array.isArray(list) || list.length > LIMITS.prerequisites) {
+        return { error: `${at}.prerequisites 必须是数组，最多 ${LIMITS.prerequisites} 个先修知识点` }
+      }
+      const seen = new Set()
+      for (const [j, value] of list.entries()) {
+        const path = `${at}.prerequisites[${j + 1}]`
+        if (!stableId(value)) return { error: `${path} 必须是合法的稳定知识点 id` }
+        const parent = value.trim()
+        if (parent === id) return { error: `${path} 不能依赖自身：${id}` }
+        if (seen.has(parent)) return { error: `${path} 重复：${parent}` }
+        seen.add(parent)
+      }
+      node.prerequisites = [...seen]
+    }
+    nodes.set(id, node)
+  }
+
+  // DFS depth is bounded by the 200-node authoring limit. Shared ancestors
+  // are legal; only an edge back into the current path closes a cycle.
+  const visiting = new Set()
+  const done = new Set()
+  function cycleAt(id) {
+    if (visiting.has(id)) return id
+    if (done.has(id) || !nodes.has(id)) return null
+    visiting.add(id)
+    for (const parent of nodes.get(id).prerequisites ?? []) {
+      const cycle = cycleAt(parent)
+      if (cycle) return cycle
+    }
+    visiting.delete(id)
+    done.add(id)
+    return null
+  }
+  for (const id of nodes.keys()) {
+    const cycle = cycleAt(id)
+    if (cycle) return { error: `knowledgeGraph 的先修关系存在环，涉及节点 ${cycle}` }
+  }
+  return { graph: [...nodes.values()] }
+}
+
 function normalizeDeck(raw, options = {}) {
   const errors = []
   // Deck files written before the stable-id rule may contain opaque but
@@ -747,10 +821,13 @@ function normalizeDeck(raw, options = {}) {
     questions.push(normalized)
   }
   const notes = normalizeNotes(raw.notes, 'deck', errors)
+  const { graph, error: graphError } = normalizeKnowledgeGraph(raw.knowledgeGraph)
+  if (graphError && options?.ignoreInvalidKnowledgeGraph !== true) errors.push(graphError)
   if (questions.length === 0) errors.push('没有一道题通过校验')
   if (errors.length > 0) return { errors }
   return {
     errors: [],
+    ...(graphError ? { graphWarning: graphError } : {}),
     deck: {
       version: 1,
       id,
@@ -758,6 +835,7 @@ function normalizeDeck(raw, options = {}) {
       subject,
       description,
       notes,
+      ...(graph ? { knowledgeGraph: graph } : {}),
       questions,
     },
   }
@@ -805,7 +883,10 @@ function decksIn(dir, source, errors, decks) {
   for (const name of names) {
     const path = join(dir, name)
     try {
-      const result = normalizeDeck(readDeckFile(path), { allowLegacyKnowledgeIds: true })
+      const result = normalizeDeck(readDeckFile(path), {
+        allowLegacyKnowledgeIds: true,
+        ignoreInvalidKnowledgeGraph: true,
+      })
       if (result.errors.length > 0) {
         errors.push(`${source}/${name}: ${result.errors.slice(0, 3).join('；')}`)
         continue
@@ -815,6 +896,7 @@ function decksIn(dir, source, errors, decks) {
         errors.push(`${source}/${name}: 文件名必须与题集 id 一致（应命名为 ${expected}），已跳过该文件`)
         continue
       }
+      if (result.graphWarning) errors.push(`${source}/${name}: ${result.graphWarning}，已忽略知识图谱并保留题目`)
       decks.set(result.deck.id, { ...result.deck, source, fileName: name })
     } catch (error) {
       errors.push(`${source}/${name}: ${error instanceof Error ? error.message : String(error)}`)
